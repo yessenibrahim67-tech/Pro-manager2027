@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">مدرب 26</string>
+    <string name="club_select_title">اختار ناديك</string>
+    <string name="club_select_subtitle">ابدأ مسيرتك الكروية وقيادة ناديك للمجد</string>
+    <string name="resume_career">متابعة المسيرة</string>
+    <string name="new_career">مسيرة جديدة</string>
+    <string name="quick_league">دوري سريع</string>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_squad">الفريق</string>
+    <string name="nav_match">الماتش</string>
+    <string name="nav_table">الترتيب</string>
+    <string name="nav_clubs">الأندية</string>
+</resources>

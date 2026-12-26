@@ -1,0 +1,6 @@
+{
+  "name": "مدرب 26",
+  "description": "لعبة إدارة كرة قدم عربية بالعرض من اليمين للشمال: اختيار النادي، الرئيسية، التشكيلة والتكتيك، محرك المباريات المباشر، والترتيب والهدافين مع الحفظ التلقائي على الجهاز.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

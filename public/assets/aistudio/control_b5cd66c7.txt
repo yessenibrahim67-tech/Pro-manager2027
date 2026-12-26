@@ -1,0 +1,3888 @@
+extends Control
+
+const ACCENT = Color("2ee6a6")
+const CARD = Color("172338")
+const DARK = Color("0a0f1c")
+const GOLD = Color("ffc857")
+const SAVE = "user://save2.json"
+const CLUBS = ["نسور الدلتا", "أمواج الإسكندرية", "صقور الصعيد", "نجوم القناة", "فرسان سيناء", "أسود الواحات", "رعد القاهرة", "ذئاب الفيوم"]
+const NAMES = ["أحمد", "كريم", "محمود", "يوسف", "عمر", "زياد", "طارق", "سيف", "ياسين", "حسام"]
+const FAMILY = ["منصور", "رضوان", "الجندي", "عزت", "فهمي", "سالم", "الديب", "نصار", "حجازي", "الباز"]
+const POS = ["حارس", "دفاع", "دفاع", "دفاع", "دفاع", "وسط", "وسط", "وسط", "هجوم", "هجوم", "هجوم", "حارس", "دفاع", "وسط", "وسط", "هجوم"]
+const TACTICS = [["متوازن", 1.0, 1.0], ["هجومي", 1.3, 1.25], ["دفاعي", 0.75, 0.7]]
+var picked = -1
+var tab = 0
+var screen: Control
+const STARS = {"Erling Haaland": 91, "Kylian Mbappé": 91, "Jude Bellingham": 90, "Rodri": 90, "Mohamed Salah": 89, "Harry Kane": 90, "Vinícius Júnior": 89, "Lamine Yamal": 90, "Bukayo Saka": 88, "Pedri": 89, "Declan Rice": 87, "William Saliba": 87, "Jamal Musiala": 87, "Ousmane Dembélé": 90, "Vitinha": 88, "Achraf Hakimi": 87, "Florian Wirtz": 87, "Virgil van Dijk": 87, "Lautaro Martínez": 87, "Raphinha": 88, "Thibaut Courtois": 89, "Alisson": 88, "Gianluigi Donnarumma": 89, "Manuel Neuer": 84, "Luka Modric": 84, "Luka Modrić": 84, "Kevin De Bruyne": 86, "Lionel Messi": 87, "Cristiano Ronaldo": 83, "Robert Lewandowski": 85, "Antoine Griezmann": 84, "Son Heung-Min": 83, "Son Heung-min": 83, "Joshua Kimmich": 88, "Rúben Dias": 87, "Gabriel Magalhães": 88, "Julián Alvarez": 88, "Julián Álvarez": 88, "Cole Palmer": 87, "Alexander Isak": 87, "Trent Alexander-Arnold": 85, "Federico Valverde": 89, "Bruno Fernandes": 88, "Michael Olise": 89, "Omar Marmoush": 84, "Neymar": 82}
+const PLACES = [[385, 668], [157, 562], [298, 578], [473, 578], [614, 560], [269, 442], [385, 458], [501, 442], [214, 325], [385, 297], [556, 325]]
+const ORDERS = [["الضغط", "press", ["هادي", "متوسط", "عالي جداً"]], ["خط الدفاع", "line", ["متأخر", "متوسط", "متقدم"]], ["بناء اللعب", "build", ["كرات طويلة", "متنوع", "من الدفاع"]]]
+const TABS = ["المركز", "الفريق", "السوق", "المكتب", "الموسم"]
+const COLORS = ["e63946", "1d9bf0", "f4a261", "8e5cf7", "2a9d8f", "ff6b9d", "d4a017", "64748b"]
+const SPOTS = [[0.5, 0.9], [0.13, 0.7], [0.37, 0.73], [0.63, 0.73], [0.87, 0.7], [0.22, 0.48], [0.5, 0.52], [0.78, 0.48], [0.18, 0.2], [0.5, 0.13], [0.82, 0.2]]
+
+var game = {}
+var box: VBoxContainer
+var page_scroll: ScrollContainer
+var nav: Control
+var busy = false
+var top_info: Label
+var go_button: Button
+
+func _ready():
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layout_direction = Control.LAYOUT_DIRECTION_RTL
+	var window = get_window()
+	window.content_scale_size = Vector2i(1344, 756)
+	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
+	window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+	add_background()
+	theme = make_theme()
+	var scroll = ScrollContainer.new()
+	add_child(scroll)
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 30)
+	box = VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
+	page_scroll = scroll
+	build_shell()
+	if FileAccess.file_exists(SAVE):
+		var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+		if data is Dictionary:
+			game = data
+	show_menu.call_deferred()
+
+func background():
+	if ResourceLoader.exists("res://bg.png"):
+		return load("res://bg.png")
+	if FileAccess.file_exists("res://bg.png"):
+		var image = Image.load_from_file("res://bg.png")
+		if image:
+			return ImageTexture.create_from_image(image)
+	return null
+
+var skins = {}
+
+func skin_box(tint):
+	var key = tint.to_html()
+	if skins.has(key):
+		return skins[key]
+	var image = Image.create(96, 96, false, Image.FORMAT_RGBA8)
+	for y in 96:
+		var shade = tint.lightened(0.22).lerp(tint.darkened(0.35), y / 95.0)
+		if y < 44:
+			shade = shade.lightened(0.07)
+		for x in 96:
+			var near = Vector2(clampf(x, 24, 71), clampf(y, 24, 71))
+			var edge = 23.5 - Vector2(x, y).distance_to(near)
+			var color = shade
+			if edge < 3.0:
+				color = tint.lightened(0.55)
+			if y > 86:
+				color = tint.darkened(0.6)
+			color.a = clampf(edge + 0.5, 0.0, 1.0) * tint.a
+			image.set_pixel(x, y, color)
+	var style = StyleBoxTexture.new()
+	style.texture = ImageTexture.create_from_image(image)
+	style.set_texture_margin_all(26)
+	style.set_content_margin_all(6)
+	skins[key] = style
+	return style
+
+func skin(button, tint):
+	button.add_theme_stylebox_override("normal", skin_box(tint))
+	button.add_theme_stylebox_override("hover", skin_box(tint.lightened(0.12)))
+	button.add_theme_stylebox_override("pressed", skin_box(tint.darkened(0.25)))
+
+func juice(node):
+	if node is Button:
+		node.button_down.connect(bounce.bind(node, 0.95))
+		node.button_up.connect(bounce.bind(node, 1.0))
+
+func bounce(node, size_now):
+	if is_instance_valid(node) and node.is_inside_tree():
+		node.pivot_offset = node.size / 2
+		node.create_tween().tween_property(node, "scale", Vector2(size_now, size_now), 0.08)
+
+func apply_theme():
+	var sheet = Theme.new()
+	sheet.set_stylebox("normal", "Button", skin_box(Color("1c2e52")))
+	sheet.set_stylebox("hover", "Button", skin_box(Color("26406e")))
+	sheet.set_stylebox("pressed", "Button", skin_box(Color("0f766e")))
+	sheet.set_stylebox("disabled", "Button", skin_box(Color("151d2c")))
+	sheet.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	theme = sheet
+	if not get_tree().node_added.is_connected(juice):
+		get_tree().node_added.connect(juice)
+
+func add_background():
+	apply_theme()
+	if background():
+		var picture = TextureRect.new()
+		picture.texture = background()
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		picture.modulate = Color(0.5, 0.5, 0.5)
+		add_child(picture)
+		picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	else:
+		var gradient = Gradient.new()
+		gradient.set_color(0, Color("13294b"))
+		gradient.set_color(1, DARK)
+		var fill = GradientTexture2D.new()
+		fill.gradient = gradient
+		fill.fill_to = Vector2(0, 1)
+		var back = TextureRect.new()
+		back.texture = fill
+		back.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		add_child(back)
+		back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+func rounded(color, border = Color.TRANSPARENT):
+	var style = StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(24)
+	style.set_content_margin_all(10)
+	style.border_color = border
+	style.set_border_width_all(2 if border.a > 0 else 0)
+	style.shadow_color = Color(0, 0, 0, 0.3)
+	style.shadow_size = 8
+	return style
+
+func make_theme():
+	var look = Theme.new()
+	look.set_stylebox("normal", "Button", rounded(CARD, Color("2b3d5c")))
+	look.set_stylebox("hover", "Button", rounded(Color("1f2f4a"), ACCENT))
+	look.set_stylebox("pressed", "Button", rounded(Color("0f766e"), ACCENT))
+	look.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	look.set_constant("separation", "VBoxContainer", 18)
+	return look
+
+func add_card(left, right, highlight = false, color = Color.WHITE):
+	var card = PanelContainer.new()
+	var even = box.get_child_count() % 2 == 0
+	var style = rounded(Color("16233af2") if even else Color("1b2b47f2"), ACCENT if highlight else Color.TRANSPARENT)
+	if not highlight:
+		style.border_color = color if color != Color.WHITE else Color("39c6e6")
+	style.border_width_right = 10
+	card.add_theme_stylebox_override("panel", style)
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	card.add_child(row)
+	var first = Label.new()
+	first.text = left
+	first.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	first.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	first.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	first.add_theme_font_size_override("font_size", 29)
+	row.add_child(first)
+	if right != "":
+		row.add_child(pill(right, color, 90))
+	box.add_child(card)
+
+
+func pill(value, color, width):
+	var label = Label.new()
+	label.text = str(value)
+	label.custom_minimum_size = Vector2(width, 0)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 30)
+	label.add_theme_color_override("font_color", color)
+	var style = rounded(Color("0a0f1c"))
+	style.set_content_margin_all(8)
+	style.shadow_size = 0
+	label.add_theme_stylebox_override("normal", style)
+	return label
+
+
+func cell(row, value, width, color = Color.WHITE, font_size = 26):
+	var label = Label.new()
+	label.text = str(value)
+	label.custom_minimum_size.x = width
+	label.clip_text = true
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if width == 0:
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	row.add_child(label)
+
+
+func strip(background_color, border):
+	var card = PanelContainer.new()
+	var style = rounded(background_color, border)
+	style.set_corner_radius_all(14)
+	style.set_content_margin_all(12)
+	style.shadow_size = 0
+	card.add_theme_stylebox_override("panel", style)
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	card.add_child(row)
+	box.add_child(card)
+	return row
+
+
+func league_table(rows):
+	var head = strip(Color("0f766e"), Color.TRANSPARENT)
+	cell(head, "#", 56)
+	cell(head, "", 48)
+	cell(head, "الفريق", 0)
+	cell(head, "لعب", 60)
+	cell(head, "فرق", 66)
+	cell(head, "نقاط", 72)
+	for k in rows.size():
+		var r = rows[k]
+		var shade = Color("16233af2") if k % 2 == 0 else Color("1b2b47f2")
+		var row = strip(Color("14463af5") if r["mine"] else shade, ACCENT if r["mine"] else Color.TRANSPARENT)
+		var zone = Color("9fb0cc")
+		if k == 0:
+			zone = GOLD
+		elif k < 4:
+			zone = Color("39c6e6")
+		elif rows.size() > 8 and k >= rows.size() - 3:
+			zone = Color("ff5d6c")
+		row.add_child(pill(k + 1, zone, 56))
+		logo_rect(row, r["team"], 48)
+		cell(row, r["name"], 0, ACCENT if r["mine"] else Color.WHITE)
+		cell(row, r["played"], 60, Color("9fb0cc"))
+		var diff = int(r["diff"])
+		cell(row, "+%d" % diff if diff > 0 else str(diff), 66, ACCENT if diff > 0 else Color("ff5d6c") if diff < 0 else Color("9fb0cc"))
+		cell(row, int(r["pts"]), 72, GOLD, 32)
+
+
+func scorer_list(found, mine_name):
+	var medals = [GOLD, Color("cfd8e6"), Color("d9915b")]
+	for k in min(20, found.size()):
+		var item = found[k]
+		var mine = item[1]["club"] == mine_name
+		var border = medals[k] if k < 3 else (ACCENT if mine else Color.TRANSPARENT)
+		var row = strip(Color("14463af5") if mine else Color("16233af2"), border)
+		row.add_child(pill(k + 1, medals[k] if k < 3 else Color("9fb0cc"), 56))
+		logo_rect(row, item[1], 76 if k < 3 else 52)
+		var names = VBoxContainer.new()
+		names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(names)
+		for line in [[item[0], 32 if k < 3 else 27, Color.WHITE], [item[1]["club"], 21, Color("9fb0cc")]]:
+			var label = Label.new()
+			label.text = line[0]
+			label.clip_text = true
+			label.add_theme_font_size_override("font_size", line[1])
+			label.add_theme_color_override("font_color", line[2])
+			names.add_child(label)
+		row.add_child(pill("⚽ %d" % item[2], GOLD, 110))
+
+func add_title(text, subtitle = ""):
+	var card = PanelContainer.new()
+	var style = rounded(Color("0d1a30e6"), ACCENT)
+	style.set_border_width_all(0)
+	style.border_width_bottom = 6
+	style.set_content_margin_all(22)
+	card.add_theme_stylebox_override("panel", style)
+	var column = VBoxContainer.new()
+	card.add_child(column)
+	box.add_child(card)
+	for line in [[text, 52, Color.WHITE], [subtitle, 28, ACCENT]]:
+		if line[0] == "":
+			continue
+		var label = Label.new()
+		label.text = line[0]
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.add_theme_font_size_override("font_size", line[1])
+		label.add_theme_color_override("font_color", line[2])
+		column.add_child(label)
+
+func clear():
+	if screen:
+		remove_child(screen)
+		screen.queue_free()
+		screen = null
+		get_window().content_scale_size = Vector2i(1344, 756)
+	update_shell()
+	for child in box.get_children():
+		box.remove_child(child)
+		child.queue_free()
+	box.modulate.a = 0.0
+	create_tween().tween_property(box, "modulate:a", 1.0, 0.25)
+
+func add_label(text, font_size = 32, color = Color.WHITE):
+	var label = Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	box.add_child(label)
+
+func add_button(text, action, primary = false):
+	var button = Button.new()
+	button.text = text
+	button.custom_minimum_size.y = 105
+	button.add_theme_font_size_override("font_size", 34)
+	if primary:
+		button.add_theme_stylebox_override("normal", rounded(ACCENT))
+		button.add_theme_stylebox_override("hover", rounded(ACCENT))
+		for state in ["font_color", "font_hover_color", "font_focus_color"]:
+			button.add_theme_color_override(state, DARK)
+	button.pressed.connect(action)
+	box.add_child(button)
+	if primary:
+		skin(button, Color("12b886"))
+		for state in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+			button.add_theme_color_override(state, Color.WHITE)
+
+func save_game():
+	var file = FileAccess.open(SAVE, FileAccess.WRITE)
+	file.store_string(JSON.stringify(game))
+
+func my_team():
+	return game["teams"][int(game["me"])]
+
+func make_player(pos, low, high):
+	return {"n": NAMES.pick_random() + " " + FAMILY.pick_random(), "p": pos, "r": randi_range(low, high), "age": randi_range(18, 33), "fit": 100, "out": 0, "g": 0}
+
+func price(player):
+	if player.has("v"):
+		return max(1, int(player["v"]))
+	return int(pow(player["r"] - 45, 2) / 15) + (8 if player["age"] < 24 else 2)
+
+func new_market():
+	game["market"] = []
+	for i in 6:
+		game["market"].append(make_player(POS.pick_random(), 62, 90))
+
+func show_clubs():
+	clear()
+	add_title("اختار ناديك")
+	for i in CLUBS.size():
+		add_button(CLUBS[i], new_game.bind(i))
+
+func new_game(index):
+	var teams = []
+	for club in CLUBS:
+		var players = []
+		for pos in POS:
+			players.append(make_player(pos, 55, 82))
+		teams.append({"club": club, "players": players})
+	game = {"me": index, "teams": teams, "money": 25, "season": 1, "tactic": 0}
+	start_season()
+
+func start_season():
+	for p in game.get("loans", []):
+		p["age"] += 1
+		p["r"] = min(potential(p), int(p["r"]) + randi_range(2, 5))
+		my_team()["players"].append(p)
+	game["loans"] = []
+	game["round"] = 0
+	game["date"] = 0
+	game["trained"] = false
+	game.erase("comp")
+	if game.has("fmt"):
+		career_comp()
+	for team in game["teams"]:
+		for key in ["pts", "gf", "ga", "played"]:
+			team[key] = 0
+		for player in team["players"]:
+			player["g"] = 0
+			player["fit"] = 100
+			player["out"] = 0
+	new_market()
+	save_game()
+	show_home()
+
+func strength(team):
+	var total = 0.0
+	for i in 11:
+		var player = team["players"][i]
+		total += player["r"] * (0.7 + 0.3 * player["fit"] / 100.0) * (0.5 if player["out"] > 0 else 1.0) * (1.0 + (float(player.get("form", 6.5)) - 6.5) * 0.025)
+	if game.has("morale") and team == my_team():
+		total *= 0.94 + game["morale"] / 1000.0
+		total *= 1.0 + staff("assist") * 0.006
+		for i in 11:
+			if team["players"][i]["n"] == game.get("captain", ""):
+				total *= 1.01
+	return total / 11.0
+
+func table():
+	var list = game["teams"].duplicate()
+	list.sort_custom(better)
+	return list
+
+func better(a, b):
+	if a["pts"] != b["pts"]:
+		return a["pts"] > b["pts"]
+	return a["gf"] - a["ga"] > b["gf"] - b["ga"]
+
+func logo_rect(parent, team, side):
+	var rect = TextureRect.new()
+	rect.custom_minimum_size = Vector2(side, side)
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	parent.add_child(rect)
+	var texture = await fetch_texture(team.get("logo", ""))
+	if is_instance_valid(rect):
+		rect.texture = texture
+
+func column_of(parent, lines):
+	var column = VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	parent.add_child(column)
+	for line in lines:
+		var label = Label.new()
+		label.text = line[0]
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.add_theme_font_size_override("font_size", line[1])
+		label.add_theme_color_override("font_color", line[2])
+		column.add_child(label)
+
+func banner(color, border):
+	var card = PanelContainer.new()
+	var style = rounded(color, border)
+	style.set_content_margin_all(24)
+	card.add_theme_stylebox_override("panel", style)
+	var row = HBoxContainer.new()
+	card.add_child(row)
+	box.add_child(card)
+	return row
+
+func add_header(mine):
+	var color = Color(COLORS[abs(hash(mine["club"])) % COLORS.size()])
+	var row = banner(color.darkened(0.6), color)
+	logo_rect(row, mine, 150)
+	column_of(row, [[mine["club"], 56, Color.WHITE], ["الموسم %d  •  المركز %d" % [game["season"], table().find(mine) + 1], 28, Color("c9d6ee")]])
+	column_of(row, [["قيمة الفريق: %d مليون" % squad_value(mine), 30, GOLD], ["الميزانية: %d مليون" % game["money"], 30, ACCENT]])
+
+func add_versus(mine, other):
+	var row = banner(Color("101c33"), ACCENT)
+	logo_rect(row, mine, 130)
+	column_of(row, [[mine["club"], 30, Color.WHITE], ["قوة %d" % strength(mine), 26, ACCENT]])
+	column_of(row, [["VS", 60, GOLD], ["الماتش الجاي", 24, Color("9fb0cc")]])
+	column_of(row, [[other["club"], 30, Color.WHITE], ["قوة %d" % strength(other), 26, ACCENT]])
+	logo_rect(row, other, 130)
+
+func add_grid(items):
+	var grid = GridContainer.new()
+	var area = get_viewport_rect().size
+	grid.columns = 4 if area.x > area.y else 2
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 18)
+	box.add_child(grid)
+	var colors = ["3b82f6", "a855f7", "14b8a6", "f59e0b", "ef4444", "22c55e", "ec4899", "06b6d4"]
+	for item in items:
+		var index = grid.get_child_count()
+		var tint = Color(colors[index % colors.size()])
+		var button = Button.new()
+		button.custom_minimum_size.y = 190
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		skin(button, tint.darkened(0.3))
+		var column = VBoxContainer.new()
+		column.alignment = BoxContainer.ALIGNMENT_CENTER
+		column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_child(column)
+		column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		for line in [[item[0], 62], [item[1], 30]]:
+			var label = Label.new()
+			label.text = line[0]
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			label.add_theme_font_size_override("font_size", line[1])
+			column.add_child(label)
+		button.pressed.connect(item[2])
+		grid.add_child(button)
+		button.modulate.a = 0.0
+		create_tween().tween_property(button, "modulate:a", 1.0, 0.2).set_delay(index * 0.05)
+
+func add_tabs():
+	var row = HBoxContainer.new()
+	box.add_child(row)
+	for k in TABS.size():
+		var button = Button.new()
+		button.text = TABS[k]
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 80
+		button.add_theme_font_size_override("font_size", 27)
+		if k == tab:
+			skin(button, Color("12b886"))
+			button.add_theme_color_override("font_color", Color.WHITE)
+		button.pressed.connect(open_tab.bind(k))
+		row.add_child(button)
+
+func open_tab(k):
+	tab = k
+	show_home()
+
+func rival():
+	if game.has("fmt"):
+		for pair in fixtures(game["comp"]):
+			if 0 in pair:
+				return game["teams"][pair[1] if pair[0] == 0 else pair[0]]
+		return my_team()
+	var turn = int(game["round"])
+	var order = [0]
+	for i in game["teams"].size() - 1:
+		order.append(1 + (i + turn) % (game["teams"].size() - 1))
+	var at = order.find(int(game["me"]))
+	return game["teams"][order[order.size() - 1 - at]]
+
+func setup_career():
+	season_base()
+	if not game.has("morale"):
+		game["morale"] = 60
+		game["trust"] = 60
+		game["news"] = ["الإدارة بترحب بيك. هدفك من الإدارة ظاهر في الصفحة الرئيسية."]
+		game["press"] = false
+	for player in my_team()["players"]:
+		if not player.has("con"):
+			player["con"] = randi_range(1, 4)
+
+func add_news(text):
+	game["news"].push_front(text)
+	if game["news"].size() > 15:
+		game["news"].pop_back()
+
+func add_meter(text, value):
+	add_card(text, "%d%%" % value, false, ACCENT if value >= 50 else GOLD)
+	var bar = ProgressBar.new()
+	bar.show_percentage = false
+	bar.value = value
+	bar.custom_minimum_size.y = 18
+	bar.add_theme_stylebox_override("background", rounded(Color("1c2940")))
+	bar.add_theme_stylebox_override("fill", rounded(ACCENT if value >= 50 else GOLD))
+	box.add_child(bar)
+
+func show_awards():
+	clear()
+	add_title("🎖️ الإنجازات")
+	var history = game.get("history", [])
+	var goals_best = 0
+	for p in my_team()["players"]:
+		goals_best = max(goals_best, p["g"])
+	var list = [["🥇 أول بطولة دوري", history.any(func(h): return int(h["pos"]) == 1)], ["📅 3 مواسم في الملعب", int(game["season"]) > 3], ["⚽ لاعب جاب 15 هدف", goals_best >= 15], ["💰 خزنة فيها 200 مليون", game["money"] >= 200], ["🏟️ ملعب مستوى 3", int(game.get("stadium", 1)) >= 3], ["🌱 أكاديمية مستوى 5", building("academy") >= 5], ["🎓 مدرب LVL 10", int(game.get("xp", 0)) >= 900]]
+	for item in list:
+		add_card(item[0], "✅" if item[1] else "🔒", item[1])
+	add_button("رجوع", show_home, true)
+
+func show_home():
+	setup_career()
+	fix_ratings()
+	clear()
+	picked = -1
+	var mine = my_team()
+	var turn = int(game["round"])
+	var level = int(game.get("stadium", 1))
+	if game["trust"] <= 0:
+		add_title("تمت إقالتك", "الإدارة فقدت الثقة فيك")
+		add_button("ابدأ مسيرة جديدة", show_clubs, true)
+		return
+	add_header(mine)
+	add_tabs()
+	if tab == 0:
+		if game.has("fmt"):
+			add_button("🏆 " + league_name(game["fmt"]), show_cup, true)
+			if game["comp"]["stage"] == "done":
+				add_button("موسم جديد", next_season, true)
+		elif turn < rounds():
+			add_versus(mine, rival())
+			if today() < match_day(turn):
+				add_button("⏭️ تقدّم  •  %s  •  الماتش %s" % [date_text(today()), date_text(match_day(turn))], advance, true)
+			else:
+				add_button("⚽  العب الجولة %d من %d" % [turn + 1, rounds()], show_preview, true)
+			add_button("🗓️ التقويم", show_calendar)
+		else:
+			add_label("🏆 البطل: " + table()[0]["club"], 36, GOLD)
+			add_button("موسم جديد", next_season, true)
+		if game.has("comp") and not game.has("fmt"):
+			add_button("🌍 ماتشات البطولة", show_cup)
+		if game.has("offer"):
+			add_button("📨 عندك عرض على " + game["offer"]["n"], show_offer)
+		add_grid([["📰", "الأخبار", show_news], ["🎤", "المؤتمر الصحفي", show_press]])
+		if not game.has("fmt"):
+			add_card("🎯 هدف الإدارة", "أول %d" % objective())
+		add_meter("🤝 ثقة الإدارة", game["trust"])
+		add_meter("🔥 المعنويات", game["morale"])
+		add_card("آخر 5 ماتشات", " ".join(game.get("form", [])))
+		add_card("آخر خبر: " + game["news"][0], "")
+	elif tab == 1:
+		add_grid([["👥", "التشكيلة", show_squad], ["🏋️", "خطط التدريب", show_training], ["📝", "العقود", show_contracts], ["⭐", "ملفات اللاعيبة", show_players]])
+		add_grid([["🧑‍💼", "الطاقم الفني", show_staff], ["📋", "تقرير الفريق", show_report], ["🗣️", "كلمة للفريق", show_talk], ["✈️", "المعارين", show_loans]])
+	elif tab == 2:
+		add_grid([["🛒", "شراء لاعيبة", show_market], ["💸", "بيع لاعيبة", show_squad], ["🔭", "كشاف (10)", scout], ["🌱", "ناشئين (20)", youth], ["🔎", "بحث عن لاعيبة", show_targets]])
+	elif tab == 3:
+		add_grid([["💰", "%d مليون" % game["money"], show_market], ["🏟️", "الملعب %d (%d)" % [level, level * 40], upgrade], ["📰", "البريد", show_news], ["🚪", "القائمة الرئيسية", show_menu], ["💼", "عروض التدريب", show_job], ["🏗️", "المنشآت", show_buildings], ["💵", "الرعاة", show_sponsors], ["📊", "المالية", show_finance]])
+	else:
+		add_grid([["📊", "الترتيب", show_table], ["🏆", "البطولات", show_cup], ["👟", "هدافين الدوري", show_scorers], ["🥇", "الكأس المحلي", show_dcup], ["🏛️", "مسيرتك", show_history], ["🎖️", "الإنجازات", show_awards]])
+	tab_extras()
+	home_widgets()
+
+func mail_look(text):
+	for rule in [["عرض", "📨", "وكيل اللاعيبة"], ["تعاقد", "✍️", "المدير الرياضي"], ["راعي", "💰", "القسم المالي"], ["صعد", "📈", "الاتحاد"], ["هبط", "📉", "الاتحاد"], ["الجولة", "⚽", "تقرير الماتش"], ["الإدارة", "🏢", "مجلس الإدارة"]]:
+		if rule[0] in text:
+			return [rule[1], rule[2]]
+	return ["📰", "الصحافة"]
+
+func show_news():
+	clear()
+	add_title("📬 البريد", "%d رسالة" % game["news"].size())
+	for text in game["news"]:
+		var look = mail_look(text)
+		add_button("%s  %s\n%s" % [look[0], look[1], text], open_mail.bind(text))
+		var row = box.get_child(box.get_child_count() - 1)
+		row.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_theme_font_size_override("font_size", 26)
+	add_button("رجوع", show_home, true)
+
+func open_mail(text):
+	clear()
+	var look = mail_look(text)
+	add_title(look[0] + " " + look[1])
+	add_card(text, "")
+	if "عرض شراء" in text and game.has("offer"):
+		add_button("افتح العرض", show_offer, true)
+	add_button("رجوع للبريد", show_news)
+
+func show_press():
+	clear()
+	add_title("🎤 المؤتمر الصحفي", "رأيك إيه في فريقك؟")
+	if game["press"]:
+		add_label("اتكلمت خلاص، استنى الماتش الجاي")
+	else:
+		add_button("أنا واثق فيهم جداً", answer.bind(10, -3))
+		add_button("لسه محتاجين شغل", answer.bind(-4, 6))
+		add_button("هنلعب ماتش بماتش", answer.bind(3, 2))
+	add_button("رجوع", show_home)
+
+func answer(morale, trust):
+	game["morale"] = clampi(int(game["morale"]) + morale, 0, 100)
+	game["trust"] = clampi(int(game["trust"]) + trust, 0, 100)
+	game["press"] = true
+	save_game()
+	show_home()
+
+func after_match(scored, against):
+	setup_career()
+	x_after(scored, against)
+	var change = 8 if scored > against else (0 if scored == against else -8)
+	game["morale"] = clampi(int(game["morale"]) + change, 0, 100)
+	game["trust"] = clampi(int(game["trust"]) + change, 0, 100)
+	game["press"] = false
+	var word = "فوز" if scored > against else ("تعادل" if scored == against else "خسارة")
+	game["xp"] = int(game.get("xp", 0)) + (30 if scored > against else (10 if scored == against else 5))
+	if scored > against and game.get("sponsor", "") == "win" and int(game.get("sponsor_season", 0)) == int(game["season"]):
+		game["money"] += 2
+	var balance = float(game.get("balance", 0.0)) + gate() - wages()
+	var whole = int(balance)
+	game["balance"] = balance - whole
+	game["money"] = max(0, game["money"] + whole)
+	var form = game.get("form", [])
+	form.append("✅" if scored > against else ("➖" if scored == against else "❌"))
+	game["form"] = form.slice(-5)
+	add_news("%s %d - %d في الجولة %d" % [word, scored, against, int(game["round"]) + 1])
+	make_decision()
+	board_review()
+
+func scout():
+	if game["money"] >= 10:
+		game["money"] -= 10
+		new_market()
+		for player in game["market"]:
+			player["age"] = randi_range(17, 22)
+		add_news("الكشاف رجع بمواهب صغيرة في السوق")
+		save_game()
+		show_market()
+	else:
+		show_home()
+
+func show_contracts():
+	clear()
+	add_title("📝 العقود", "جدد سنتين قبل ما العقد يخلص")
+	var players = my_team()["players"]
+	for i in players.size():
+		var p = players[i]
+		add_button("%s | باقي %d سنة | تجديد بـ %d" % [p["n"], p["con"], price(p) * 0.2], renew.bind(i), p["con"] <= 1)
+	add_button("رجوع", show_home)
+
+func renew(i):
+	var p = my_team()["players"][i]
+	var cost = int(price(p) * 0.2)
+	if game["money"] >= cost and p["con"] < 5:
+		game["money"] -= cost
+		p["con"] += 2
+		save_game()
+	show_contracts()
+
+func upgrade():
+	var level = int(game.get("stadium", 1))
+	if level < 5 and game["money"] >= level * 40:
+		game["money"] -= level * 40
+		game["stadium"] = level + 1
+		save_game()
+	show_home()
+
+func youth():
+	var players = my_team()["players"]
+	if game.get("youth", 0) != game["season"] and game["money"] >= 20 and players.size() < 22:
+		var kid = make_player(POS.pick_random(), 50 + 2 * building("academy"), 64 + 3 * building("academy"))
+		kid["age"] = 17
+		players.append(kid)
+		game["money"] -= 20
+		game["youth"] = game["season"]
+		save_game()
+		show_squad()
+	else:
+		show_home()
+
+const EURO = [["ريال مدريد", 86], ["برشلونة", 85], ["أتلتيكو مدريد", 82], ["مانشستر سيتي", 85], ["أرسنال", 86], ["ليفربول", 85], ["تشيلسي", 82], ["مانشستر يونايتد", 80], ["بايرن ميونخ", 86], ["دورتموند", 80], ["ليفركوزن", 79], ["إنتر", 83], ["ميلان", 80], ["يوفنتوس", 80], ["نابولي", 81], ["باريس سان جيرمان", 87], ["مارسيليا", 76], ["بنفيكا", 77], ["بورتو", 77], ["سبورتنج", 77], ["أياكس", 74], ["أيندهوفن", 76], ["جلطة سراي", 76], ["سيلتيك", 72], ["كلوب بروج", 73], ["إشبيلية", 78], ["فياريال", 79], ["لايبزيج", 80], ["فرانكفورت", 79], ["روما", 81], ["أتالانتا", 81], ["موناكو", 79], ["ليل", 77], ["نيوكاسل", 81], ["توتنهام", 81], ["فنربخشة", 76], ["شاختار", 73]]
+const NATIONS = [["مصر", 76], ["المغرب", 82], ["السنغال", 79], ["الجزائر", 76], ["تونس", 73], ["السعودية", 71], ["قطر", 68], ["اليابان", 78], ["كوريا", 76], ["إيران", 74], ["فرنسا", 87], ["إسبانيا", 87], ["إنجلترا", 85], ["البرتغال", 85], ["ألمانيا", 83], ["هولندا", 83], ["بلجيكا", 80], ["كرواتيا", 80], ["الأرجنتين", 86], ["البرازيل", 85], ["أوروجواي", 80], ["كولومبيا", 80], ["المكسيك", 76], ["أمريكا", 76], ["النرويج", 80], ["سويسرا", 79], ["النمسا", 79], ["اسكتلندا", 75], ["السويد", 77], ["تركيا", 78], ["التشيك", 74], ["البوسنة", 73], ["كندا", 76], ["بنما", 70], ["هايتي", 66], ["كوراساو", 66], ["باراجواي", 74], ["الإكوادور", 77], ["أستراليا", 73], ["نيوزيلندا", 66], ["أوزبكستان", 70], ["الأردن", 69], ["العراق", 68], ["غانا", 74], ["كوت ديفوار", 77], ["جنوب أفريقيا", 70], ["الكونغو الديمقراطية", 73], ["الرأس الأخضر", 69]]
+const STAGES = {32: "دور الـ32", 16: "دور الـ16", 8: "ربع النهائي", 4: "نصف النهائي", 2: "النهائي"}
+
+func show_cup():
+	clear()
+	add_title("🏆 البطولات")
+	if not game.has("comp") or not game["comp"]["teams"].size() in [16, 24, 32, 36, 48]:
+		add_button("دوري أبطال أوروبا", start_comp.bind("ucl", 0), true)
+		add_button("كأس العالم", pick_nation, true)
+		add_button("رجوع", show_home)
+		return
+	var c = game["comp"]
+	add_label(c["msg"], 30, GOLD)
+	if c["stage"] != "done":
+		if not fixtures(c).any(func(p): return 0 in p):
+			add_button("العب الملحق", play_comp, true)
+		for pair in fixtures(c):
+			if 0 in pair:
+				var other = pair[1] if pair[0] == 0 else pair[0]
+				var title = "الملحق" if c["stage"] == "po" else STAGES[c["ko"].size()] if c["stage"] == "ko" else "الجولة %d" % (int(c["day"]) + 1)
+				add_button("⚽ %s ضد %s" % [title, c["teams"][other]["n"]], play_comp, true)
+	if c["stage"] == "league":
+		if c["type"] == "ucl":
+			add_label("أول 8 لدور الـ16، ومن 9 لـ24 يلعبوا ملحق", 26, ACCENT)
+			add_standings(c, range(36))
+		else:
+			for g in c["teams"].size() / 4:
+				add_label("المجموعة " + str(g + 1), 30, ACCENT)
+				add_standings(c, c["order"].slice(g * 4, g * 4 + 4))
+	add_button("رجوع", show_home)
+
+func add_standings(c, ids):
+	var list = []
+	for i in ids:
+		list.append(c["teams"][int(i)])
+	list.sort_custom(comp_better)
+	var rows = []
+	for t in list:
+		var played = int(t.get("played", t.get("p", -1)))
+		rows.append({"team": t, "name": t["n"], "played": played if played >= 0 else "-", "diff": t["gf"] - t["ga"], "pts": t["pts"], "mine": t == c["teams"][0]})
+	league_table(rows)
+
+func comp_better(a, b):
+	if a["pts"] != b["pts"]:
+		return a["pts"] > b["pts"]
+	if a["gf"] - a["ga"] != b["gf"] - b["ga"]:
+		return a["gf"] - a["ga"] > b["gf"] - b["ga"]
+	return a["gf"] > b["gf"]
+
+func pick_nation():
+	clear()
+	add_title("اختار منتخبك")
+	for i in NATIONS.size():
+		add_button(NATIONS[i][0], start_comp.bind("wc", i))
+	add_button("رجوع", show_cup)
+
+func start_comp(type, nation):
+	var pool = (EURO if type == "ucl" else NATIONS).duplicate(true)
+	var first
+	if type == "ucl":
+		var club = my_team()["club"]
+		first = [club, strength(my_team())]
+		pool = pool.filter(func(e): return e[0] != club)
+	else:
+		first = pool.pop_at(nation)
+	pool.shuffle()
+	var teams = []
+	for e in [first] + pool.slice(0, 35 if type == "ucl" else 47):
+		teams.append({"n": e[0], "r": e[1], "pts": 0, "gf": 0, "ga": 0})
+	var order = range(teams.size())
+	order.shuffle()
+	game["comp"] = {"type": type, "teams": teams, "order": order, "day": 0, "stage": "league", "ko": [], "msg": "بالتوفيق!"}
+	save_game()
+	show_cup()
+
+func fixtures(c):
+	var pairs = []
+	var day = int(c["day"])
+	var order = c["order"].map(func(v): return int(v))
+	if c["stage"] in ["ko", "po"]:
+		var ko = c["ko"]
+		for i in ko.size() / 2:
+			pairs.append([int(ko[i]), int(ko[ko.size() - 1 - i])])
+	elif c["type"] == "ucl":
+		var turn = [order[0]]
+		for i in 35:
+			turn.append(order[1 + (i + day) % 35])
+		for i in 18:
+			pairs.append([turn[i], turn[35 - i]])
+	else:
+		for g in c["teams"].size() / 4:
+			var q = order.slice(g * 4, g * 4 + 4)
+			var turn = [q[0], q[1 + day % 3], q[1 + (day + 1) % 3], q[1 + (day + 2) % 3]]
+			pairs.append([turn[0], turn[3]])
+			pairs.append([turn[1], turn[2]])
+	return pairs
+
+func play_comp():
+	fix_injured()
+	var c = game["comp"]
+	var winners = []
+	game["trained"] = false
+	var two = (c["type"] == "ucl" or game.get("fmt", "") in TWO_LEGS) and (c["stage"] == "po" or (c["stage"] == "ko" and c["ko"].size() > 2))
+	var leg = int(c.get("leg", 0))
+	if not c.has("agg"):
+		c["agg"] = {}
+	for pair in fixtures(c):
+		var a = c["teams"][pair[0]]
+		var b = c["teams"][pair[1]]
+		var sa = float(a["r"])
+		var sb = float(b["r"])
+		if c["type"] == "ucl" or c.has("career"):
+			if pair[0] == 0:
+				sa = strength(my_team())
+			if pair[1] == 0:
+				sb = strength(my_team())
+		var xa = 1.35 * pow(sa / sb, 4)
+		var xb = 1.35 * pow(sb / sa, 4)
+		var tactic = current_tactic()
+		if pair[0] == 0:
+			xa *= tactic[1]
+			xb *= tactic[2]
+		elif pair[1] == 0:
+			xb *= tactic[1]
+			xa *= tactic[2]
+		var ga = 0
+		var gb = 0
+		if 0 in pair and (c["type"] == "ucl" or c.has("career")):
+			var live = await live_match(cup_side(c, int(pair[0])), cup_side(c, int(pair[1])), xa, xb)
+			ga = live[0]
+			gb = live[1]
+			wear()
+		else:
+			ga = goals(xa)
+			gb = goals(xb)
+		var text = "%s %d - %d %s" % [a["n"], ga, gb, b["n"]]
+		if c["stage"] != "league":
+			var key = str(int(pair[0]))
+			if two and leg == 0:
+				c["agg"][key] = [ga, gb]
+				if 0 in pair:
+					c["msg"] = "الذهاب: " + text
+				continue
+			var total_a = ga + (int(c["agg"][key][0]) if two else 0)
+			var total_b = gb + (int(c["agg"][key][1]) if two else 0)
+			if two:
+				text += " (المجموع %d - %d)" % [total_a, total_b]
+			var first_wins = total_a > total_b
+			if total_a == total_b:
+				first_wins = randf() < 0.5
+				text += "\nركلات ترجيح: فاز " + (a["n"] if first_wins else b["n"])
+			winners.append(pair[0] if first_wins else pair[1])
+		else:
+			for side in [[a, ga, gb], [b, gb, ga]]:
+				side[0]["gf"] += side[1]
+				side[0]["ga"] += side[2]
+				side[0]["pts"] += 3 if side[1] > side[2] else (1 if side[1] == side[2] else 0)
+		if 0 in pair:
+			c["msg"] = text
+	if two and leg == 0:
+		c["leg"] = 1
+		save_game()
+		show_cup()
+		return
+	c["leg"] = 0
+	if c["stage"] == "league":
+		c["day"] = int(c["day"]) + 1
+		if c["day"] == (FORMATS[game["fmt"]][1] if c.has("career") else int(c.get("days", 8 if c["type"] == "ucl" else 3))):
+			var rows = qualified(c)
+			if c["type"] == "ucl":
+				c["top"] = rows.slice(0, 8)
+				c["ko"] = rows.slice(8, 24)
+				c["stage"] = "po"
+				check_out(c, rows.slice(0, 24))
+			else:
+				c["ko"] = rows.slice(0, QUALIFY[c["teams"].size()])
+				c["stage"] = "ko"
+				check_out(c, c["ko"])
+	elif c["stage"] == "po":
+		c["ko"] = c["top"] + winners
+		c["stage"] = "ko"
+		check_out(c, c["ko"])
+	else:
+		c["ko"] = winners
+		check_out(c, winners)
+		if c["stage"] != "done" and winners.size() == 1:
+			c["stage"] = "done"
+			c["msg"] += "\n🏆 مبروك، إنت البطل! +60 مليون"
+			game["money"] += 60
+	save_game()
+	show_cup()
+
+func check_out(c, ids):
+	if not ids.any(func(v): return int(v) == 0):
+		c["stage"] = "done"
+		c["msg"] += "\nخرجت من البطولة"
+
+func qualified(c):
+	var rows = []
+	var groups = 1 if c["type"] == "ucl" else c["teams"].size() / 4
+	for g in groups:
+		var ids = range(36) if groups == 1 else c["order"].slice(g * 4, g * 4 + 4)
+		ids = ids.map(func(v): return int(v))
+		ids.sort_custom(func(x, y): return comp_better(c["teams"][x], c["teams"][y]))
+		for k in ids.size():
+			rows.append([0 if groups == 1 else k, ids[k], k])
+	rows.sort_custom(func(x, y):
+		if x[0] != y[0]:
+			return x[0] < y[0]
+		if groups == 1:
+			return x[2] < y[2]
+		return comp_better(c["teams"][x[1]], c["teams"][y[1]]))
+	return rows.map(func(v): return v[1])
+
+func next_tactic():
+	game["tactic"] = (int(game["tactic"]) + 1) % 3
+	save_game()
+	show_home()
+
+func train():
+	if game["trained"] or game["money"] < 10:
+		return
+	game["money"] -= 10
+	game["trained"] = true
+	for i in 3 + building("ground"):
+		var player = my_team()["players"].pick_random()
+		player["r"] = min(95, player["r"] + 1)
+	save_game()
+	show_home()
+
+func next_season():
+	setup_career()
+	record_season()
+	if not game.has("fmt"):
+		if table().find(my_team()) < objective():
+			game["trust"] = min(100, game["trust"] + 15)
+			game["money"] += 8
+			add_news("🏢 الإدارة: حققت الهدف، ومكافأة 8 مليون")
+		else:
+			game["trust"] = max(10, game["trust"] - 15)
+			add_news("🏢 الإدارة زعلانة، الهدف ما اتحققش")
+	var got_offer = not game.has("fmt") and table().find(my_team()) < 4
+	if got_offer and game.get("sponsor", "") == "top" and int(game.get("sponsor_season", 0)) == int(game["season"]):
+		game["money"] += 30
+		add_news("💰 الراعي دفع مكافأة المربع الذهبي")
+	game["money"] += max(3, 30 - table().find(my_team()) * 3)
+	game["season"] += 1
+	var players = my_team()["players"]
+	for i in range(players.size() - 1, -1, -1):
+		players[i]["con"] = players[i].get("con", 2) - 1
+		if players[i]["con"] <= 0:
+			if players.size() > 16:
+				add_news(players[i]["n"] + " مشي بعد نهاية عقده")
+				players.remove_at(i)
+			else:
+				players[i]["con"] = 1
+	age_players()
+	for team in game["teams"]:
+		for player in team["players"]:
+			player["age"] += 1
+			if player["age"] < 24:
+				player["r"] = min(95, player["r"] + randi_range(1, 4))
+			elif player["age"] > 31:
+				player["r"] = max(50, player["r"] - randi_range(1, 4))
+	if game.has("pyr"):
+		busy = true
+		await move_divisions()
+		busy = false
+	start_season()
+	game.erase("job")
+	if got_offer:
+		var others = game["teams"].filter(func(t): return t["club"] != my_team()["club"])
+		others.sort_custom(func(a, b): return strength(a) > strength(b))
+		game["job"] = others[0]["club"]
+		add_news("💼 وصلك عرض تدريب من " + game["job"])
+		save_game()
+		show_home()
+	if game.has("europe"):
+		europe_comp()
+
+func pick(i):
+	var players = my_team()["players"]
+	if picked < 0 or picked == i:
+		picked = i if picked < 0 else -1
+	else:
+		var other = players[picked]
+		players[picked] = players[i]
+		players[i] = other
+		picked = -1
+		save_game()
+	show_squad()
+
+func sell():
+	var players = my_team()["players"]
+	game["money"] += int(price(players[picked]) * 0.7)
+	players.remove_at(picked)
+	picked = -1
+	save_game()
+	show_squad()
+
+func show_market():
+	clear()
+	add_title("سوق الانتقالات", "ميزانيتك %d مليون" % game["money"])
+	for i in game["market"].size():
+		var p = game["market"][i]
+		add_button("%s | %s | قوة %d | سن %d | %d مليون" % [p["n"], pos_of(p), p["r"], p["age"], price(p)], buy.bind(i))
+	add_button("رجوع", show_home)
+
+func buy(i):
+	var p = game["market"][i]
+	if game["money"] >= price(p) and my_team()["players"].size() < 22:
+		game["money"] -= price(p)
+		my_team()["players"].append(p)
+		game["market"].remove_at(i)
+		save_game()
+	show_market()
+
+func show_table():
+	if game.has("fmt"):
+		show_cup()
+		return
+	clear()
+	add_title("الترتيب")
+	var rows = []
+	for t in table():
+		rows.append({"team": t, "name": t["club"], "played": t["played"], "diff": t["gf"] - t["ga"], "pts": t["pts"], "mine": t == my_team()})
+	league_table(rows)
+	add_title("👟 هدافين فريقك")
+	var found = []
+	for p in my_team()["players"]:
+		if p["g"] > 0:
+			found.append([p["n"], my_team(), p["g"]])
+	found.sort_custom(func(a, b): return a[2] > b[2])
+	scorer_list(found.slice(0, 5), my_team()["club"])
+	if found.is_empty():
+		add_label("لسه مفيش أهداف")
+	add_button("كل هدافين الدوري", show_scorers, true)
+	add_button("رجوع", show_home)
+
+func goals(chance):
+	var count = 0
+	for i in 8:
+		if randf() < chance / 8.0:
+			count += 1
+	return count
+
+func fix_injured():
+	var players = my_team()["players"]
+	for i in 11:
+		if players[i]["out"] > 0:
+			for j in range(11, players.size()):
+				if players[j]["out"] == 0 and players[j]["p"] == players[i]["p"]:
+					var other = players[i]
+					players[i] = players[j]
+					players[j] = other
+					break
+
+func play():
+	if game.has("decision"):
+		show_decision()
+		return
+	if not game.has("fmt") and today() < match_day(int(game["round"])):
+		show_home()
+		return
+	fix_injured()
+	var turn = int(game["round"])
+	var order = [0]
+	for i in game["teams"].size() - 1:
+		order.append(1 + (i + turn) % (game["teams"].size() - 1))
+	var mine = my_team()
+	var events = []
+	var teams_in_match = []
+	var score = [0, 0]
+	for k in order.size() / 2:
+		var home = game["teams"][order[k]]
+		var away = game["teams"][order[order.size() - 1 - k]]
+		if turn >= order.size() - 1:
+			var swap = home
+			home = away
+			away = swap
+		var tactic = current_tactic()
+		var xh = 1.5 * pow(strength(home) / strength(away), 4)
+		var xa = 1.15 * pow(strength(away) / strength(home), 4)
+		if home == mine:
+			xh *= tactic[1]
+			xa *= tactic[2]
+		elif away == mine:
+			xa *= tactic[1]
+			xh *= tactic[2]
+		var boost = 0.0
+		if home == mine:
+			xh *= 1.0 + boost
+			xa *= 1.0 + boost * 0.7
+		elif away == mine:
+			xa *= 1.0 + boost
+			xh *= 1.0 + boost * 0.7
+		var result = [0, 0]
+		if home == mine or away == mine:
+			result = await live_match(home, away, xh, xa)
+		else:
+			result = [goals(xh), goals(xa)]
+		var sides = [home, away]
+		var is_mine = home == mine or away == mine
+		if is_mine:
+			teams_in_match = [home["club"], away["club"]]
+		for side in 2:
+			var team = sides[side]
+			for n in (0 if is_mine else result[side]):
+				var scorer = pick_scorer(team["players"])
+				scorer["g"] += 1
+				if is_mine:
+					events.append([randi_range(1, 90), side, scorer["n"]])
+		for side in 2:
+			var team = sides[side]
+			var scored = result[side]
+			var against = result[1 - side]
+			team["played"] += 1
+			team["gf"] += scored
+			team["ga"] += against
+			team["pts"] += 3 if scored > against else (1 if scored == against else 0)
+			if team == mine:
+				game["money"] += 2 if scored > against else (1 if scored == against else 0)
+				after_match(scored, against)
+	var players = mine["players"]
+	for i in players.size():
+		var p = players[i]
+		p["out"] = max(0, p["out"] - 1)
+		if i < 11:
+			p["fit"] = clampi(int(p["fit"]) - randi_range(9, 16) + 6 + building("medical"), 40, 100)
+			if p["out"] == 0:
+				if randf() < 0.035 - 0.005 * building("medical") + (0.04 if p["fit"] < 65 else 0.0):
+					injure(p)
+				else:
+					book(p)
+		else:
+			p["fit"] = min(100, p["fit"] + 20)
+	game["round"] = turn + 1
+	game["trained"] = false
+	check_unhappy()
+	new_market()
+	save_game()
+	make_offer()
+	show_home()
+
+signal resume(choice)
+
+func live_match(home, away, xh, xa):
+	busy = true
+	var sides = [home, away]
+	var me = 0 if home == my_team() else 1
+	var score = [0, 0]
+	var shots = [0, 0]
+	var expected = [xh, xa]
+	var start_tactic = TACTICS[int(game["tactic"])]
+	var possession = clampi(int(50 + (strength(home) - strength(away)) * 1.5), 30, 70)
+	var before = {}
+	for p in my_team()["players"]:
+		before[p["n"]] = p["g"]
+	for half in 2:
+		clear()
+		add_label("%s  %d - %d  %s" % [home["club"], score[0], score[1], away["club"]], 52)
+		var board = box.get_child(box.get_child_count() - 1)
+		add_label("", 28, GOLD)
+		var stats = box.get_child(box.get_child_count() - 1)
+		add_label("", 32)
+		var feed = box.get_child(box.get_child_count() - 1)
+		var lines = []
+		var minutes = []
+		for i in 8:
+			minutes.append(half * 45 + randi_range(1, 45))
+		minutes.sort()
+		for minute in minutes:
+			await get_tree().create_timer(0.9).timeout
+			var side = 0 if randf() < possession / 100.0 else 1
+			var player = pick_scorer(sides[side]["players"])
+			var other = 1 - side
+			var line = "%s بيبني هجمة" % player["n"]
+			var chance = expected[side] / 2.0 / (8.0 * (possession if side == 0 else 100 - possession) / 100.0)
+			if randf() < chance:
+				score[side] += 1
+				shots[side] += 1
+				player["g"] += 1
+				line = "⚽ جووووول! %s (%s)" % [player["n"], sides[side]["club"]]
+			elif randf() < 0.45:
+				shots[side] += 1
+				line = ["🧤 تصدي خرافي من %s" % sides[other]["players"][0]["n"], "💥 %s في العارضة!" % player["n"], "😱 %s ضيّع انفراد" % player["n"]].pick_random()
+			elif randf() < 0.3:
+				line = "🟨 إنذار لـ %s" % player["n"]
+			lines.push_front("د %d  %s" % [minute, line])
+			board.text = "%s  %d - %d  %s" % [home["club"], score[0], score[1], away["club"]]
+			stats.text = "الاستحواذ %d%% - %d%%   |   التسديدات %d - %d" % [possession, 100 - possession, shots[0], shots[1]]
+			feed.text = "\n".join(lines.slice(0, 6))
+		if half == 0:
+			add_label("استراحة الشوطين: هتقول إيه للاعيبة؟", 34, ACCENT)
+			add_button("🔁 بدّل أكتر لاعب تعبان", sub_tired)
+			add_button("🔥 اضغطوا وهاجموا", func(): resume.emit(0))
+			add_button("🛡️ اقفلوا ورا", func(): resume.emit(1))
+			add_button("👏 كملوا كده", func(): resume.emit(2), true)
+			var talk = await resume
+			var tactic = TACTICS[int(game["tactic"])]
+			expected[me] *= tactic[1] / start_tactic[1] * [1.2, 0.85, 1.05][talk]
+			expected[1 - me] *= tactic[2] / start_tactic[2] * [1.15, 0.8, 1.0][talk]
+		else:
+			add_label("صافرة النهاية", 40, ACCENT)
+			rate_players(score[me], score[1 - me], before)
+			add_button("متابعة", func(): resume.emit(0), true)
+			await resume
+	busy = false
+	return score
+
+func sub_tired():
+	var players = my_team()["players"]
+	var tired = 1
+	for i in range(1, 11):
+		if players[i]["fit"] < players[tired]["fit"]:
+			tired = i
+	for j in range(11, players.size()):
+		if players[j]["p"] == players[tired]["p"] and players[j]["out"] == 0:
+			var other = players[tired]
+			players[tired] = players[j]
+			players[j] = other
+			add_label("دخل %s بدل %s" % [players[tired]["n"], other["n"]], 30, GOLD)
+			break
+	for child in box.get_children():
+		if child is Button and child.text.begins_with("🔁"):
+			child.disabled = true
+
+var sort_by = "r"
+var only = "الكل"
+const SORTS = {"r": "القوة", "age": "السن", "value": "القيمة", "fit": "اللياقة", "g": "الأهداف"}
+const FILTERS = ["الكل", "تحت 21", "مصابين", "المفضلين", "عقد بيخلص"]
+
+func show_players():
+	setup_career()
+	clear()
+	add_title("⭐ لاعيبتك", "دوس على لاعب تشوف ملفه")
+	add_button("ترتيب حسب: " + SORTS[sort_by], next_sort)
+	add_button("عرض: " + only, next_filter)
+	var players = my_team()["players"]
+	var order = range(players.size()).filter(func(i): return passes(players[i]))
+	order.sort_custom(func(a, b): return sort_value(players[a]) > sort_value(players[b]))
+	var head = strip(Color("0f766e"), Color.TRANSPARENT)
+	for column in [["اللاعب", 0], ["المركز", 100], ["السن", 80], ["القوة", 80], ["اللياقة", 100], ["أهداف", 80], ["القيمة", 110]]:
+		cell(head, column[0], column[1], Color.WHITE, 22)
+	for i in order:
+		player_row(i, players[i])
+	if order.is_empty():
+		add_label("مفيش لاعيبة بالاختيار ده")
+	add_button("رجوع", show_home, true)
+
+func sort_value(p):
+	return price(p) if sort_by == "value" else p[sort_by]
+
+func passes(p):
+	match only:
+		"تحت 21":
+			return p["age"] <= 21
+		"مصابين":
+			return p["out"] > 0
+		"المفضلين":
+			return p.get("fav", false)
+		"عقد بيخلص":
+			return p.get("con", 2) <= 1
+	return true
+
+func next_sort():
+	var keys = SORTS.keys()
+	sort_by = keys[(keys.find(sort_by) + 1) % keys.size()]
+	show_players()
+
+func next_filter():
+	only = FILTERS[(FILTERS.find(only) + 1) % FILTERS.size()]
+	show_players()
+
+var sell_ask = ""
+
+func show_player(i, note = ""):
+	clear()
+	var players = my_team()["players"]
+	var p = players[i]
+	var captain = p["n"] == game.get("captain", "")
+	var accent = GOLD if p["r"] >= 85 else (ACCENT if p["r"] >= 75 else Color("39c6e6"))
+	var hero = banner(accent.darkened(0.7), accent)
+	logo_rect(hero, {"logo": p.get("img", "")}, 230)
+	column_of(hero, [[p["n"] + (" 🅒" if captain else ""), 44, Color.WHITE], [stars_of(p["r"]), 34, GOLD], ["%s  •  %s" % [pos_of(p), my_team()["club"]], 26, Color("c9d6ee")]])
+	column_of(hero, [[str(int(p["r"])), 84, accent], ["التقييم", 22, Color("9fb0cc")]])
+	var arrows = HBoxContainer.new()
+	box.add_child(arrows)
+	for item in [["‹ اللاعب اللي قبله", -1], ["اللاعب اللي بعده ›", 1]]:
+		var arrow = Button.new()
+		arrow.text = item[0]
+		arrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		arrow.custom_minimum_size.y = 72
+		arrow.pressed.connect(show_player.bind(posmod(i + item[1], players.size())))
+		arrows.add_child(arrow)
+	if note != "":
+		add_label(note, 30, ACCENT)
+	section("🪪 البيانات الشخصية")
+	var personal = tile_grid()
+	fill_personal(personal, p, i)
+	section("📄 العقد والقيمة")
+	var money = tile_grid()
+	tile(money, "%d مليون" % price(p), "القيمة السوقية")
+	tile(money, "%.2f مليون" % (price(p) / 350.0), "الأجر")
+	tile(money, "%d سنة" % p.get("con", 1), "باقي في العقد")
+	section("📊 الحالة والأداء")
+	var state = tile_grid()
+	var form = float(p.get("form", 6.5))
+	tile(state, "%d%%" % p["fit"], "اللياقة")
+	tile(state, "%.1f" % form, "الفورمة")
+	tile(state, str(int(p["g"])), "أهداف الموسم")
+	tile(state, "مبسوط 😄" if form >= 7 else ("عادي 🙂" if form >= 6 else "متضايق 😒"), "المزاج")
+	tile(state, "مصاب %d" % p["out"] if p["out"] > 0 else "جاهز ✅", "الحالة")
+	tile(state, str(int(p.get("yc", 0))), "إنذارات")
+	tile(state, TRAITS[abs(hash(p["n"])) % TRAITS.size()], "الشخصية")
+	tile(state, str(potential(p)) if staff("scout") > 0 else "؟", "الإمكانيات" if staff("scout") > 0 else "محتاج كشاف")
+	tile(state, "أساسي" if i < 11 else "دكة", "دوره")
+	section("⚙️ القدرات")
+	var values = attributes(p)
+	for key in values:
+		attribute_bar(key, int(values[key]))
+	section("🎮 قراراتك")
+	add_button("🅒 اجعله قائد الفريق", set_captain.bind(i))
+	add_button("👏 امدحه", player_talk.bind(i, 0.4))
+	add_button("😠 انتقده", player_talk.bind(i, -0.3))
+	add_button("💛 شيله من المفضلين" if p.get("fav", false) else "⭐ ضيفه للمفضلين", toggle_fav.bind(i))
+	add_button("⚖️ قارنه بلاعب تاني", compare_pick.bind(i))
+	add_button("👕 غير رقم القميص", pick_number.bind(i))
+	add_button("🔁 تغيير المركز (5 مليون)", x_positions.bind(i))
+	add_button("📝 جدد سنتين (%d مليون)" % int(price(p) * 0.2), renew_here.bind(i))
+	if p["age"] <= 23:
+		add_button("✈️ إعارة لباقي الموسم", loan.bind(i))
+	add_button("⚠️ دوس تاني لتأكيد البيع" if sell_ask == p["n"] else "💸 بيعه (%d مليون)" % int(price(p) * 0.7), sell_here.bind(i))
+	add_button("رجوع", show_players, true)
+	if game.get("real", false) and not p.has("bio"):
+		load_bio(p, i, personal)
+
+func section(title):
+	var row = strip(Color("0f766e"), Color.TRANSPARENT)
+	cell(row, title, 0, Color.WHITE, 30)
+
+func tile_grid():
+	var grid = GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	box.add_child(grid)
+	return grid
+
+func tile(grid, value, caption):
+	var card = PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var style = rounded(Color("16233af2"), Color("2b4670"))
+	style.set_content_margin_all(12)
+	card.add_theme_stylebox_override("panel", style)
+	var column = VBoxContainer.new()
+	card.add_child(column)
+	for line in [[value, 29, Color.WHITE], [caption, 20, Color("9fb0cc")]]:
+		var label = Label.new()
+		label.text = line[0]
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.add_theme_font_size_override("font_size", line[1])
+		label.add_theme_color_override("font_color", line[2])
+		column.add_child(label)
+	grid.add_child(card)
+
+func attribute_bar(title, value):
+	var color = Color("2ee6a6") if value >= 80 else (GOLD if value >= 65 else Color("ff8a5c"))
+	var row = strip(Color("16233af2"), Color.TRANSPARENT)
+	cell(row, title, 130)
+	var bar = ProgressBar.new()
+	bar.value = value
+	bar.show_percentage = false
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.custom_minimum_size.y = 18
+	bar.add_theme_stylebox_override("background", rounded(Color("0a0f1c")))
+	var fill = rounded(color)
+	fill.set_content_margin_all(0)
+	fill.shadow_size = 0
+	bar.add_theme_stylebox_override("fill", fill)
+	row.add_child(bar)
+	cell(row, value, 60, color, 30)
+
+func fill_personal(grid, p, i):
+	var real = game.get("real", false)
+	var known = p.get("info", {}).duplicate()
+	known.merge(p.get("bio", {}), true)
+	var seed_value = abs(hash(p["n"]))
+	var guess = {}
+	if not real:
+		guess = {"nat": "مصر", "height": "%d سم" % (170 + seed_value % 26), "weight": "%d كجم" % (64 + seed_value % 24), "foot": "شمال" if seed_value % 4 == 0 else "يمين"}
+	for item in [["nat", "البلد"], ["born", "تاريخ الميلاد"], ["city", "مكان الميلاد"], ["height", "الطول"], ["weight", "الوزن"], ["foot", "القدم المفضلة"]]:
+		var value = str(known.get(item[0], guess.get(item[0], "")))
+		tile(grid, value if value != "" else "غير متوفر", item[1])
+	tile(grid, "%d سنة" % p["age"], "السن")
+	tile(grid, pos_of(p), "المركز")
+	tile(grid, str(int(str(p.get("num", known.get("num", i + 1))).to_float())), "رقم القميص")
+
+func load_bio(p, i, grid):
+	var data = await fetch_json("https://www.thesportsdb.com/api/v1/json/3/searchplayers.php?p=" + p["n"].uri_encode())
+	var found = data.get("player")
+	if not found is Array:
+		return
+	for entry in found:
+		if str(entry.get("strSport", "")) != "Soccer":
+			continue
+		var bio = {}
+		for pair in [["nat", "strNationality"], ["born", "dateBorn"], ["city", "strBirthLocation"], ["height", "strHeight"], ["weight", "strWeight"], ["foot", "strSide"]]:
+			var value = entry.get(pair[1])
+			if value is String and value != "":
+				bio[pair[0]] = value
+		p["bio"] = bio
+		save_game()
+		break
+	if is_instance_valid(grid) and grid.is_inside_tree():
+		for child in grid.get_children():
+			grid.remove_child(child)
+			child.queue_free()
+		fill_personal(grid, p, i)
+
+func renew_here(i):
+	var p = my_team()["players"][i]
+	var cost = int(price(p) * 0.2)
+	if game["money"] < cost or p.get("con", 1) >= 5:
+		show_player(i, "مينفعش: الميزانية أو العقد طويل أصلاً")
+		return
+	game["money"] -= cost
+	p["con"] = int(p.get("con", 1)) + 2
+	save_game()
+	show_player(i, "اتجدد العقد ✅")
+
+func sell_here(i):
+	var players = my_team()["players"]
+	if players.size() <= 16:
+		show_player(i, "القايمة صغيرة، مينفعش تبيع")
+		return
+	if sell_ask != players[i]["n"]:
+		sell_ask = players[i]["n"]
+		show_player(i, "دوس على زرار البيع تاني للتأكيد")
+		return
+	sell_ask = ""
+	game["money"] += int(price(players[i]) * 0.7)
+	players.remove_at(i)
+	picked = -1
+	save_game()
+	show_players()
+
+func train_player(i):
+	var p = my_team()["players"][i]
+	var stamp = "%d-%d" % [game["season"], game["round"]]
+	if p.get("tr", "") == stamp:
+		show_player(i, "اتدرب خلاص، استنى الماتش الجاي")
+		return
+	if game["money"] < 5:
+		show_player(i, "الميزانية مش كفاية")
+		return
+	game["money"] -= 5
+	p["tr"] = stamp
+	var note = "تدريب كويس، بس لسه ماتحسنش"
+	if p["r"] < 95 and (p["age"] <= 23 or randf() < 0.4):
+		p["r"] += 1
+		if p.has("v"):
+			p["v"] *= 1.08
+		note = "📈 مستواه زاد!"
+	save_game()
+	show_player(i, note)
+
+var search_pos = "الكل"
+var search_text = ""
+var search_cheap = false
+
+func row_icon(button, url):
+	button.expand_icon = true
+	button.add_theme_constant_override("icon_max_width", 72)
+	var texture = await fetch_texture(url)
+	if is_instance_valid(button):
+		button.icon = texture
+
+func show_targets():
+	clear()
+	add_title("🔎 سوق الانتقالات", "ميزانيتك %d مليون  •  %s" % [game["money"], "🟢 السوق مفتوح" if window_open() else "🔒 السوق مقفول"])
+	var input = LineEdit.new()
+	input.placeholder_text = "ابحث باسم اللاعب أو النادي"
+	input.text = search_text
+	input.custom_minimum_size.y = 80
+	input.add_theme_font_size_override("font_size", 30)
+	input.text_submitted.connect(func(value):
+		search_text = value
+		show_targets())
+	box.add_child(input)
+	var filters = HBoxContainer.new()
+	box.add_child(filters)
+	var choices = ["الكل"]
+	for pos in POS:
+		if not pos in choices:
+			choices.append(pos)
+	for choice in choices + ["الأرخص" if not search_cheap else "الأقوى"]:
+		var chip = Button.new()
+		chip.text = choice
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chip.custom_minimum_size.y = 70
+		if choice == search_pos:
+			chip.add_theme_color_override("font_color", ACCENT)
+		chip.pressed.connect(func():
+			if choice in ["الأرخص", "الأقوى"]:
+				search_cheap = not search_cheap
+			else:
+				search_pos = choice
+			show_targets())
+		filters.add_child(chip)
+	var found = []
+	var query = search_text.strip_edges().to_lower()
+	for t in game["teams"]:
+		if t["club"] == my_team()["club"]:
+			continue
+		for p in t["players"]:
+			if (search_pos == "الكل" or p["p"] == search_pos) and (query == "" or query in p["n"].to_lower() or query in t["club"].to_lower()):
+				found.append([t, p])
+	found.sort_custom(func(a, b): return price(a[1]) < price(b[1]) if search_cheap else a[1]["r"] > b[1]["r"])
+	for item in found.slice(0, 30):
+		add_button("%s  •  %s\n%s  •  %d سنة  •  قوة %d  •  %d مليون" % [item[1]["n"], item[0]["club"], pos_of(item[1]), item[1]["age"], item[1]["r"], price(item[1])], negotiate.bind(item[0], item[1]))
+		row_icon(box.get_child(box.get_child_count() - 1), item[1].get("img", ""))
+	if found.is_empty():
+		add_label("مفيش لاعيبة بالمواصفات دي")
+	add_button("رجوع", show_home, true)
+
+func negotiate(team, player, note = ""):
+	clear()
+	add_title("💬 التفاوض على " + player["n"], "قيمته %d مليون" % price(player))
+	if note != "":
+		add_label(note, 32, GOLD)
+	for factor in [1.0, 1.25, 1.6]:
+		var amount = int(ceil(price(player) * factor))
+		add_button("اعرض %d مليون" % amount, make_bid.bind(team, player, amount, factor))
+	add_button("انسحب", show_targets, true)
+
+func make_bid(team, player, amount, factor):
+	if not window_open():
+		negotiate(team, player, "🔒 سوق الانتقالات مقفول، استنى فترة الشتا أو الصيف")
+		return
+	if amount > game["money"] or my_team()["players"].size() >= 30:
+		negotiate(team, player, "الميزانية أو القايمة ما تسمحش")
+		return
+	if randf() > {1.0: 0.05, 1.25: 0.35, 1.6: 0.85}[factor]:
+		negotiate(team, player, "❌ النادي رفض العرض")
+		return
+	game["money"] -= amount
+	team["players"].erase(player)
+	team["players"].append(make_player(player["p"], 60, 72))
+	player["con"] = 3
+	my_team()["players"].append(player)
+	add_news("✍️ تعاقدنا مع " + player["n"] + " من " + team["club"])
+	save_game()
+	show_home()
+
+func show_scorers():
+	clear()
+	add_title("👟 هدافين الدوري")
+	var found = []
+	for t in game["teams"]:
+		for p in t["players"]:
+			if p["g"] > 0:
+				found.append([p["n"], t, p["g"]])
+	found.sort_custom(func(a, b): return a[2] > b[2])
+	scorer_list(found, my_team()["club"])
+	if found.is_empty():
+		add_label("لسه مفيش أهداف")
+	add_button("رجوع", show_home, true)
+
+func record_season():
+	if game.has("fmt"):
+		return
+	var list = table()
+	var best = my_team()["players"][0]
+	for p in my_team()["players"]:
+		if p["g"] > best["g"]:
+			best = p
+	var history = game.get("history", [])
+	history.push_front({"s": game["season"], "club": my_team()["club"], "pos": list.find(my_team()) + 1, "champ": list[0]["club"], "top": "%s (%d)" % [best["n"], best["g"]]})
+	game["history"] = history
+
+func show_history():
+	clear()
+	var history = game.get("history", [])
+	var titles = history.filter(func(h): return int(h["pos"]) == 1).size()
+	add_title("🏛️ مسيرتك", "بطولات الدوري: %d" % titles)
+	for h in history:
+		add_card("الموسم %d  •  %s\nالبطل: %s\nهدافك: %s" % [h["s"], h["club"], h["champ"], h["top"]], "المركز %d" % h["pos"], int(h["pos"]) == 1, GOLD)
+	if history.is_empty():
+		add_label("خلص أول موسم الأول")
+	add_button("رجوع", show_home, true)
+
+func show_job():
+	clear()
+	add_title("💼 عروض التدريب")
+	if game.get("job", "") == "" or int(game["round"]) > 0 or game.has("fmt"):
+		add_label("مفيش عروض. اخلص الموسم في أول 4 ويجيلك عرض")
+	else:
+		add_label(game["job"] + " عايزك تدربهم", 40, GOLD)
+		add_button("✅ وافق وانتقل", accept_job, true)
+	add_button("رجوع", show_home)
+
+func accept_job():
+	for i in game["teams"].size():
+		if game["teams"][i]["club"] == game["job"]:
+			game["me"] = i
+	for key in ["job", "offer", "comp", "europe", "form", "decision"]:
+		game.erase(key)
+	game["trust"] = 60
+	game["money"] = clampi(int(squad_value(my_team()) * 0.04), 20, 150)
+	add_news("💼 بدأت مشوارك مع " + my_team()["club"])
+	save_game()
+	show_home()
+
+const FORMATIONS = [["4-3-3", PLACES, 1.0, 1.0], ["4-4-2", [[385, 668], [157, 562], [298, 578], [473, 578], [614, 560], [300, 430], [470, 430], [595, 395], [175, 395], [310, 297], [460, 297]], 0.95, 0.9], ["3-5-2", [[385, 668], [230, 575], [385, 595], [540, 575], [625, 445], [270, 440], [385, 470], [500, 440], [145, 445], [310, 297], [460, 297]], 1.1, 1.08]]
+const SPONSORS = [["مضمون: 10 مليون دلوقتي", "cash"], ["2 مليون عن كل فوز", "win"], ["30 مليون لو خلصت في أول 4", "top"]]
+const BUILDINGS = [["ملعب التدريب", "ground"], ["العيادة الطبية", "medical"], ["أكاديمية الناشئين", "academy"]]
+
+func current_tactic():
+	var t = fc()
+	var shape_now = FORMATIONS[int(game.get("formation", 0))]
+	var scored = shape_now[2]
+	var conceded = shape_now[3]
+	for key in FC_EFFECTS:
+		var effect = FC_EFFECTS[key][int(t[key])]
+		scored *= effect[0]
+		conceded *= effect[1]
+	scored *= 1.0 + (t["depth"] - 5) * 0.01 + (t["box"] - 5) * 0.015 + (t["corners"] + t["free"] - 4) * 0.008
+	conceded *= 1.0 + (t["depth"] - 5) * 0.008 + (t["box"] - 5) * 0.01 + (t["width"] - 5) * 0.004
+	scored *= 1.0 + (t["awidth"] - 5) * 0.004
+	return [MENTAL[int(t["m"])], scored, conceded]
+
+func next_formation():
+	game["formation"] = (int(game.get("formation", 0)) + 1) % FORMATIONS.size()
+	save_game()
+	show_squad()
+
+func building(key):
+	return int(game.get(key, 1))
+
+func show_buildings():
+	clear()
+	add_title("🏗️ المنشآت", "ميزانيتك %d مليون" % game["money"])
+	for item in BUILDINGS:
+		var level = building(item[1])
+		add_button("%s  •  مستوى %d/5%s" % [item[0], level, "" if level >= 5 else "  •  طوّر بـ %d" % (level * 30)], build.bind(item[1]))
+	add_button("رجوع", show_home, true)
+
+func build(key):
+	var level = building(key)
+	if level < 5 and game["money"] >= level * 30:
+		game["money"] -= level * 30
+		game[key] = level + 1
+		save_game()
+	show_buildings()
+
+func show_sponsors():
+	clear()
+	add_title("💼 الرعاة", "اختار عقد واحد كل موسم")
+	var signed = int(game.get("sponsor_season", 0)) == int(game["season"])
+	for item in SPONSORS:
+		if signed:
+			add_card(item[0], "✅" if game["sponsor"] == item[1] else "", game["sponsor"] == item[1])
+		else:
+			add_button(item[0], sign_sponsor.bind(item[1]))
+	add_button("رجوع", show_home, true)
+
+func sign_sponsor(key):
+	game["sponsor"] = key
+	game["sponsor_season"] = game["season"]
+	if key == "cash":
+		game["money"] += 10
+	save_game()
+	show_sponsors()
+
+func cup_side(c, index):
+	if index == 0:
+		return my_team()
+	if c.has("career"):
+		return game["teams"][index]
+	var players = []
+	for pos in POS:
+		players.append(make_player(pos, int(c["teams"][index]["r"]) - 4, int(c["teams"][index]["r"]) + 4))
+	return {"club": c["teams"][index]["n"], "players": players}
+
+func club_named(club):
+	for t in game["teams"]:
+		if t["club"] == club:
+			return t
+	return my_team()
+
+func domestic_cup():
+	var mine = my_team()["club"]
+	var cup = game.get("dcup", {})
+	if int(cup.get("season", 0)) != int(game["season"]) or cup.get("club", "") != mine:
+		var others = game["teams"].map(func(t): return t["club"]).filter(func(c): return c != mine)
+		others.shuffle()
+		var alive = [mine] + others.slice(0, 15 if others.size() >= 15 else 7)
+		alive.shuffle()
+		cup = {"season": game["season"], "club": mine, "alive": alive, "msg": "كأس المحلي: الخسارة خروج", "done": false}
+		game["dcup"] = cup
+		save_game()
+	return cup
+
+func show_dcup():
+	clear()
+	add_title("🏆 الكأس المحلي")
+	if game.has("fmt") or game["teams"].size() < 8:
+		add_label("متاح في مسيرة الدوري بس")
+		add_button("رجوع", show_home, true)
+		return
+	var cup = domestic_cup()
+	add_label(cup["msg"], 32, GOLD)
+	var alive = cup["alive"]
+	for i in range(0, alive.size() - 1, 2):
+		var mine = my_team()["club"] in [alive[i], alive[i + 1]]
+		add_card("%s  ×  %s" % [alive[i], alive[i + 1]], "", mine)
+	if not cup["done"]:
+		var stage = 4 - int(round(log(alive.size()) / log(2)))
+		var needed = int(stage * rounds() / 5)
+		if int(game["round"]) >= needed:
+			add_button("⚽ العب " + STAGES[alive.size()], play_dcup, true)
+		else:
+			add_label("الدور الجاي بعد الجولة %d في الدوري" % needed)
+	add_button("رجوع", show_home)
+
+func play_dcup():
+	fix_injured()
+	var cup = game["dcup"]
+	var alive = cup["alive"]
+	var winners = []
+	var mine = my_team()["club"]
+	for i in range(0, alive.size() - 1, 2):
+		var home = club_named(alive[i])
+		var away = club_named(alive[i + 1])
+		var xh = 1.35 * pow(strength(home) / strength(away), 4)
+		var xa = 1.35 * pow(strength(away) / strength(home), 4)
+		var involved = mine in [alive[i], alive[i + 1]]
+		var score = [0, 0]
+		if involved:
+			var tactic = current_tactic()
+			if alive[i] == mine:
+				xh *= tactic[1]
+				xa *= tactic[2]
+			else:
+				xa *= tactic[1]
+				xh *= tactic[2]
+			score = await live_match(home, away, xh, xa)
+			wear()
+		else:
+			score = [goals(xh), goals(xa)]
+		var first = score[0] > score[1] or (score[0] == score[1] and randf() < 0.5)
+		winners.append(alive[i] if first else alive[i + 1])
+		if involved:
+			cup["msg"] = "%s %d - %d %s%s" % [alive[i], score[0], score[1], alive[i + 1], "  (ركلات ترجيح)" if score[0] == score[1] else ""]
+	cup["alive"] = winners
+	if not mine in winners:
+		cup["done"] = true
+		cup["msg"] += "\nخرجت من الكأس"
+	elif winners.size() == 1:
+		cup["done"] = true
+		cup["msg"] += "\n🏆 الكأس بتاعك! +8 مليون"
+		game["money"] += 8
+		game["cups"] = int(game.get("cups", 0)) + 1
+		add_news("🏆 كسبنا الكأس المحلي")
+	save_game()
+	show_dcup()
+
+func wages():
+	var total = 0.0
+	for p in my_team()["players"]:
+		total += price(p)
+	return snappedf(total / 350.0, 0.1)
+
+func gate():
+	return 0.6 + 0.5 * int(game.get("stadium", 1))
+
+func show_finance():
+	clear()
+	add_title("📊 المالية", "الرصيد %d مليون" % game["money"])
+	add_card("🎟️ دخل التذاكر لكل ماتش دوري", "%.1f مليون" % gate(), false, ACCENT)
+	add_card("💸 مرتبات الفريق لكل ماتش", "%.1f مليون" % wages(), false, GOLD)
+	add_card("الصافي", "%+.1f مليون" % (gate() - wages()), true, ACCENT if gate() >= wages() else GOLD)
+	add_card("💎 قيمة الفريق", "%d مليون" % squad_value(my_team()))
+	add_label("كبّر الملعب تزود الدخل، وبيع الغاليين اللي مش بيلعبوا تقلل المرتبات", 28)
+	add_button("رجوع", show_home, true)
+
+func objective():
+	var list = game["teams"].duplicate()
+	list.sort_custom(func(a, b): return strength(a) > strength(b))
+	var place = list.find(my_team())
+	if int(game.get("goal_season", 0)) != int(game["season"]) or game.get("goal_club", "") != my_team()["club"]:
+		game["goal"] = 1 if place == 0 else (4 if place < 5 else (10 if place < 11 else max(1, list.size() - 4)))
+		game["goal_season"] = game["season"]
+		game["goal_club"] = my_team()["club"]
+	return int(game["goal"])
+
+const INJURIES = [["شد عضلي", 1, 2], ["التواء في الكاحل", 2, 4], ["تمزق في العضلة الخلفية", 4, 7], ["قطع في الرباط الصليبي", 20, 28]]
+
+func injure(p):
+	var roll = randf()
+	var kind = INJURIES[0 if roll < 0.45 else (1 if roll < 0.77 else (2 if roll < 0.97 else 3))]
+	p["out"] = randi_range(kind[1], kind[2]) + 1
+	p["why"] = "مصاب"
+	add_news("🚑 %s: %s، هيغيب %d ماتش" % [p["n"], kind[0], p["out"] - 1])
+
+func book(p):
+	if randf() < 0.006:
+		p["out"] = 2
+		p["why"] = "موقوف"
+		add_news("🟥 %s اتطرد وموقوف الماتش الجاي" % p["n"])
+	elif randf() < 0.14:
+		p["yc"] = int(p.get("yc", 0)) + 1
+		if int(p["yc"]) % 5 == 0:
+			p["out"] = 2
+			p["why"] = "موقوف"
+			add_news("🟨 %s موقوف لتراكم 5 إنذارات" % p["n"])
+
+const MONTHS = [["يوليو", 31], ["أغسطس", 31], ["سبتمبر", 30], ["أكتوبر", 31], ["نوفمبر", 30], ["ديسمبر", 31], ["يناير", 31], ["فبراير", 28], ["مارس", 31], ["أبريل", 30], ["مايو", 31], ["يونيو", 30]]
+const EVENTS = [["🧾 صيانة الملعب كلفتك فلوس", -2, 0, 0], ["⚖️ غرامة من الاتحاد بسبب الجماهير", -1, 0, -2], ["👕 مبيعات القمصان كانت كويسة", 1, 0, 0], ["📣 الجماهير حضرت التمرين وشجعت الفريق", 0, 5, 0], ["🥊 خناقة في أوضة اللبس", 0, -7, -2], ["🗞️ الصحافة بتشكك في خطتك", 0, -3, -3], ["🏢 الإدارة راضية عن شغلك في التمرين", 0, 0, 3], ["🤒 دور برد في الفريق، اللياقة قلت", 0, -2, 0]]
+
+func match_day(turn):
+	return 46 + turn * clampi(270 / max(1, rounds()), 3, 7)
+
+func today():
+	return int(game.get("date", match_day(int(game["round"]))))
+
+func date_text(day):
+	var left = day % 365
+	var month = 0
+	while left >= MONTHS[month][1]:
+		left -= MONTHS[month][1]
+		month += 1
+	return "%d %s %d" % [left + 1, MONTHS[month][0], 2025 + int(game["season"]) + (1 if month >= 6 else 0)]
+
+func window_open():
+	var day = today()
+	return game.has("fmt") or day <= 62 or (day >= 184 and day <= 214)
+
+func advance():
+	if game.has("decision"):
+		show_decision()
+		return
+	var target = match_day(int(game["round"]))
+	var day = today()
+	clear()
+	add_label("📅 أيام الأسبوع", 48, ACCENT)
+	add_label("", 30)
+	var feed = box.get_child(box.get_child_count() - 1)
+	var lines = []
+	var routine = ["🏃 تدريب بدني", "🎯 تدريب تكتيكي", "🛌 راحة", "📹 تحليل المنافس", "⚽ تقسيمة", "🎤 مقابلات صحفية", "🏥 متابعة المصابين"]
+	var stopped = false
+	if day < target:
+		day += 1
+		game["date"] = day
+		for p in my_team()["players"]:
+			p["fit"] = min(100, int(p["fit"]) + 1)
+			daily_training(p)
+		var text = ""
+		if day == 63:
+			text = "🔒 اتقفلت فترة الانتقالات الصيفية"
+		elif day == 184:
+			text = "🟢 فتحت فترة الانتقالات الشتوية"
+		elif day == 215:
+			text = "🔒 اتقفلت فترة الانتقالات الشتوية"
+		elif randf() < 0.16:
+			var roll = randf()
+			if roll < 0.3 and window_open() and not game.has("offer"):
+				var player = my_team()["players"].pick_random()
+				game["offer"] = {"n": player["n"], "money": int(price(player) * randf_range(0.7, 1.25)) + 1}
+				text = "📨 وصل عرض شراء لـ " + player["n"]
+				stopped = true
+			elif roll > 0.9:
+				var hurt = my_team()["players"].pick_random()
+				if hurt["out"] == 0:
+					injure(hurt)
+					text = "🚑 %s اتصاب في التمرين" % hurt["n"]
+			else:
+				var event = EVENTS.pick_random()
+				game["money"] = max(0, int(game["money"]) + event[1])
+				game["morale"] = clampi(int(game["morale"]) + event[2], 0, 100)
+				game["trust"] = clampi(int(game["trust"]) + event[3], 0, 100)
+				text = event[0]
+		if text != "":
+			add_news(date_text(day) + ": " + text)
+		lines.append("%s  —  %s" % [date_text(day), text if text != "" else routine[day % routine.size()]])
+		feed.text = "\n".join(lines.slice(-10))
+	save_game()
+	if stopped:
+		add_button("📨 شوف العرض", show_offer, true)
+		add_button("بعدين", show_home)
+	elif day < target:
+		add_button("⏭️ اليوم اللي بعده", advance, true)
+		add_button("رجوع", show_home)
+	else:
+		add_label("🏟️ النهارده يوم الماتش ضد " + rival()["club"], 40, GOLD)
+		add_button("يلا بينا", show_home, true)
+
+func show_event(text):
+	clear()
+	add_title("📅 " + date_text(today()))
+	add_label(text, 40, GOLD)
+	if "عرض شراء" in text:
+		add_button("شوف العرض", show_offer, true)
+	add_button("متابعة", show_home, true)
+
+func show_calendar():
+	clear()
+	add_title("🗓️ التقويم", "النهارده %s" % date_text(today()))
+	add_card("الانتقالات الصيفية", "1 يوليو - 1 سبتمبر", today() <= 62)
+	add_card("الانتقالات الشتوية", "1 - 31 يناير", today() >= 184 and today() <= 214)
+	var current = int(game["round"])
+	for turn in range(current, min(current + 10, rounds())):
+		game["round"] = turn
+		var opponent = rival()["club"]
+		game["round"] = current
+		add_card("⚽ %s" % date_text(match_day(turn)), opponent, turn == current)
+	add_button("رجوع", show_home, true)
+
+func age_players():
+	for team in game["teams"]:
+		var players = team["players"]
+		for i in players.size():
+			var p = players[i]
+			p["yc"] = 0
+			p["out"] = 0
+			if p.has("v"):
+				p["v"] *= 1.2 if p["age"] < 24 else (0.75 if p["age"] > 30 else 1.0)
+			if p["age"] >= 35 and randf() < (p["age"] - 34) * 0.35:
+				if team == my_team():
+					add_news("👋 %s اعتزل، وطلع مكانه ناشئ" % p["n"])
+				var kid = make_player(p["p"], 55, 74)
+				kid["age"] = randi_range(17, 20)
+				kid["con"] = 3
+				players[i] = kid
+
+func pick_scorer(players):
+	var roll = randf()
+	return players[randi_range(8, 10) if roll < 0.6 else (randi_range(5, 7) if roll < 0.9 else randi_range(1, 4))]
+
+func rate_players(scored, against, before):
+	var best = ["", 0.0]
+	var lines = []
+	var players = my_team()["players"]
+	for i in 11:
+		var p = players[i]
+		var goals_now = p["g"] - before.get(p["n"], p["g"])
+		var rating = 6.5 + goals_now * 1.1 + (0.4 if scored > against else (-0.4 if scored < against else 0.0)) + randf_range(-0.7, 0.7)
+		if against == 0 and i < 5:
+			rating += 0.6
+		rating = clampf(rating, 4.0, 10.0)
+		p["form"] = float(p.get("form", 6.5)) * 0.6 + rating * 0.4
+		lines.append("%s %.1f" % [p["n"], rating])
+		if rating > best[1]:
+			best = [p["n"], rating]
+	add_label("⭐ رجل الماتش: %s (%.1f)" % best, 34, GOLD)
+	add_label("  •  ".join(lines), 24, Color("9fb0cc"))
+
+func wear():
+	var players = my_team()["players"]
+	for i in 11:
+		var p = players[i]
+		p["fit"] = clampi(int(p["fit"]) - randi_range(4, 9), 40, 100)
+		if p["out"] == 0 and randf() < 0.015:
+			injure(p)
+
+func check_unhappy():
+	var players = my_team()["players"]
+	var level = 0.0
+	for i in 11:
+		level += players[i]["r"] / 11.0
+	for i in players.size():
+		var p = players[i]
+		p["sat"] = 0 if i < 11 or p["out"] > 0 else int(p.get("sat", 0)) + 1
+		if p["sat"] == 6 and p["r"] >= level:
+			game["morale"] = max(0, int(game["morale"]) - 4)
+			add_news("😠 %s زعلان من قعدة الدكة" % p["n"])
+
+func value_rating(value, age, who):
+	if star(who) > 0:
+		return star(who)
+	var factor = 0.45 if age <= 19 else (0.65 if age <= 21 else (0.85 if age <= 23 else (1.0 if age <= 28 else (1.25 if age <= 30 else (1.8 if age <= 32 else (2.8 if age <= 34 else 4.0))))))
+	var rating = int(round(67 + 11.5 * log(max(0.05, value * factor)) / log(10)))
+	if age <= 21 and value < 80:
+		rating = min(rating, 79 if age <= 19 else 83)
+	return clampi(rating, 50, 93)
+
+func fix_ratings():
+	if not game.has("date") and not game.has("fmt"):
+		game["date"] = max(0, match_day(int(game["round"])) - 7)
+	var stamp = "3-%d" % (FileAccess.get_modified_time("res://ratings.csv") if FileAccess.file_exists("res://ratings.csv") else 0)
+	if str(game.get("rv", "")) == stamp:
+		return
+	for team in game["teams"]:
+		for p in team["players"]:
+			if p.has("v"):
+				p["r"] = value_rating(p["v"], p["age"], p["n"])
+			elif star(p["n"]) > 0:
+				p["r"] = star(p["n"])
+			elif game.has("real") and p["age"] <= 21:
+				p["r"] = min(int(p["r"]), 74)
+	game["rv"] = stamp
+	save_game()
+
+const MORE_STARS = {"Ederson": 85, "David Raya": 87, "Jordan Pickford": 85, "Emiliano Martínez": 86, "Jan Oblak": 87, "Marc-André ter Stegen": 85, "Joan García": 85, "Mike Maignan": 87, "Yann Sommer": 85, "Gregor Kobel": 86, "Diogo Costa": 85, "Robert Sánchez": 81, "Nick Pope": 83, "Guglielmo Vicario": 83, "André Onana": 81, "Senne Lammens": 80, "Joško Gvardiol": 85, "John Stones": 83, "Nathan Aké": 82, "Rayan Aït-Nouri": 82, "Ben White": 83, "Jurriën Timber": 85, "Riccardo Calafiori": 83, "Ibrahima Konaté": 85, "Andrew Robertson": 82, "Milos Kerkez": 82, "Jeremie Frimpong": 84, "Reece James": 85, "Marc Cucurella": 85, "Levi Colwill": 82, "Lisandro Martínez": 83, "Matthijs de Ligt": 83, "Micky van de Ven": 85, "Cristian Romero": 85, "Pedro Porro": 83, "Antonio Rüdiger": 86, "Éder Militão": 85, "Dean Huijsen": 84, "Álvaro Carreras": 83, "Jules Koundé": 87, "Pau Cubarsí": 86, "Alejandro Balde": 84, "Ronald Araújo": 83, "Alphonso Davies": 84, "Dayot Upamecano": 85, "Jonathan Tah": 85, "Alessandro Bastoni": 87, "Federico Dimarco": 85, "Theo Hernández": 84, "Marquinhos": 87, "Willian Pacho": 86, "Nuno Mendes": 89, "Martin Ødegaard": 87, "Martín Zubimendi": 86, "Eberechi Eze": 85, "Mikel Merino": 84, "Phil Foden": 86, "Bernardo Silva": 85, "Rayan Cherki": 85, "Tijjani Reijnders": 84, "Nico González": 81, "Alexis Mac Allister": 86, "Ryan Gravenberch": 86, "Dominik Szoboszlai": 87, "Moisés Caicedo": 88, "Enzo Fernández": 86, "Bruno Guimarães": 86, "Sandro Tonali": 85, "Kobbie Mainoo": 80, "Casemiro": 82, "James Maddison": 83, "Aurélien Tchouaméni": 85, "Eduardo Camavinga": 83, "Arda Güler": 85, "Frenkie de Jong": 86, "Gavi": 83, "Dani Olmo": 85, "Fermín López": 84, "Aleksandar Pavlovic": 83, "Leon Goretzka": 82, "João Neves": 88, "Fabián Ruiz": 86, "Nicolò Barella": 87, "Hakan Çalhanoglu": 85, "Gabriel Martinelli": 83, "Leandro Trossard": 83, "Noni Madueke": 82, "Viktor Gyökeres": 86, "Kai Havertz": 83, "Jérémy Doku": 85, "Cody Gakpo": 85, "Hugo Ekitiké": 85, "Luis Díaz": 87, "Pedro Neto": 83, "João Pedro": 85, "Estêvão": 81, "Bryan Mbeumo": 85, "Matheus Cunha": 84, "Benjamin Sesko": 81, "Anthony Gordon": 83, "Ollie Watkins": 83, "Morgan Rogers": 84, "Antoine Semenyo": 84, "Rodrygo": 84, "Endrick": 78, "Nico Williams": 85, "Ferran Torres": 83, "Marcus Rashford": 83, "Serge Gnabry": 83, "Désiré Doué": 87, "Khvicha Kvaratskhelia": 89, "Bradley Barcola": 84, "Victor Osimhen": 86, "Rafael Leão": 84, "Christian Pulisic": 83, "Marcus Thuram": 85, "Kenan Yildiz": 83, "Serhou Guirassy": 85}
+const CLUB_BASE = {"manchester city": 84, "arsenal": 84, "liverpool": 84, "real madrid": 85, "barcelona": 84, "bayern": 84, "paris": 84, "chelsea": 82, "inter": 82, "tottenham": 80, "manchester united": 80, "newcastle": 80, "atlético": 81, "atletico": 81, "aston villa": 80, "napoli": 80, "juventus": 79, "milan": 79, "dortmund": 79, "leverkusen": 79, "brighton": 77, "roma": 78, "al ahly": 72, "zamalek": 70, "pyramids": 70, "al hilal": 78, "al-hilal": 78, "al nassr": 77, "al-nassr": 77}
+const LEAGUE_SIZE = {"eng.1": 20, "eng.2": 24, "eng.3": 24, "eng.4": 24, "esp.1": 20, "esp.2": 22, "ger.1": 18, "ger.2": 18, "ita.1": 20, "ita.2": 20, "fra.1": 18, "fra.2": 18, "ned.1": 18, "ned.2": 20, "por.1": 18, "tur.1": 18, "ksa.1": 18, "bra.1": 20, "bra.2": 20}
+
+func plain(text):
+	var out = text.to_lower()
+	for pair in [["á", "a"], ["é", "e"], ["í", "i"], ["ó", "o"], ["ú", "u"], ["ć", "c"], ["č", "c"], ["š", "s"], ["ž", "z"], ["ö", "o"], ["ü", "u"], ["ø", "o"], ["ç", "c"], ["ã", "a"], ["ë", "e"]]:
+		out = out.replace(pair[0], pair[1])
+	return out
+
+var star_index = {}
+
+func star(who):
+	if star_index.is_empty():
+		for table_of in [STARS, MORE_STARS]:
+			for key in table_of:
+				star_index[plain(key)] = int(table_of[key])
+		# ratings.csv: one "name,rating" per line, overrides the built-in list
+		if FileAccess.file_exists("res://ratings.csv"):
+			var file = FileAccess.open("res://ratings.csv", FileAccess.READ)
+			while file and not file.eof_reached():
+				var row = file.get_csv_line()
+				if row.size() >= 2 and row[1].strip_edges().is_valid_int():
+					star_index[plain(row[0].strip_edges())] = clampi(row[1].strip_edges().to_int(), 40, 99)
+	return star_index.get(plain(who), 0)
+
+func club_base(club, fallback):
+	var text = plain(club)
+	for key in CLUB_BASE:
+		if plain(key) in text:
+			return int(CLUB_BASE[key])
+	return fallback
+
+func make_offer():
+	var players = my_team()["players"]
+	if not window_open() or game.has("offer") or players.size() <= 16 or randf() > 0.25:
+		return
+	var player = players.pick_random()
+	game["offer"] = {"n": player["n"], "money": int(price(player) * randf_range(0.7, 1.25)) + 1}
+	add_news("📨 وصل عرض شراء لـ " + player["n"])
+	save_game()
+
+func show_offer():
+	clear()
+	var offer = game["offer"]
+	add_title("📨 عرض شراء", "%s مقابل %d مليون" % [offer["n"], offer["money"]])
+	add_button("✅ وافق وبيعه", close_offer.bind(true), true)
+	add_button("❌ ارفض", close_offer.bind(false))
+	add_button("رجوع", show_home)
+
+func close_offer(accept):
+	var players = my_team()["players"]
+	if accept and players.size() > 16:
+		for i in players.size():
+			if players[i]["n"] == game["offer"]["n"]:
+				game["money"] += int(game["offer"]["money"])
+				players.remove_at(i)
+				break
+	game.erase("offer")
+	save_game()
+	show_home()
+
+func panel(parent, x, y, w, h, color = Color("17243acc"), border = Color("2c4264")):
+	var node = Panel.new()
+	var style = rounded(color, border)
+	style.set_corner_radius_all(10)
+	style.shadow_size = 0
+	node.add_theme_stylebox_override("panel", style)
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(parent, node, x, y, w, h)
+	return node
+
+func text_at(parent, value, x, y, w, font_size = 15, color = Color.WHITE):
+	var label = Label.new()
+	label.text = str(value)
+	label.clip_text = true
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	place(parent, label, x, y, w, font_size + 8)
+
+func button_at(parent, value, x, y, w, h, action, color = Color("17243a"), font_size = 15):
+	var button = Button.new()
+	button.text = value
+	button.clip_text = true
+	button.add_theme_font_size_override("font_size", font_size)
+	var style = rounded(color, Color("2c4264"))
+	style.set_corner_radius_all(8)
+	style.set_content_margin_all(2)
+	style.shadow_size = 0
+	skin(button, color)
+	button.pressed.connect(action)
+	place(parent, button, x, y, w, h)
+
+func place(parent, node, x, y, w, h):
+	node.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	parent.add_child(node)
+	node.position = Vector2(x, y)
+	node.size = Vector2(w, h)
+
+func shape(parent, points, color):
+	var polygon = Polygon2D.new()
+	polygon.polygon = PackedVector2Array(points)
+	polygon.color = color
+	parent.add_child(polygon)
+
+func stroke(parent, points, color, width = 2.0):
+	var line = Line2D.new()
+	line.points = PackedVector2Array(points)
+	line.default_color = color
+	line.width = width
+	parent.add_child(line)
+
+func next_order(key):
+	game[key] = (int(game.get(key, 1)) + 1) % 3
+	save_game()
+	show_squad()
+
+func cycle_mentality():
+	game["tactic"] = (int(game["tactic"]) + 1) % 3
+	save_game()
+	show_squad()
+
+func show_squad():
+	setup_career()
+	clear()
+	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
+	get_window().content_scale_size = Vector2i(1344, 756)
+	screen = Control.new()
+	screen.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	add_child(screen)
+	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var back = ColorRect.new()
+	back.color = DARK
+	screen.add_child(back)
+	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var view = get_viewport_rect().size
+	var page = Control.new()
+	var zoom = min(view.x / 1344.0, view.y / 756.0)
+	page.scale = Vector2(zoom, zoom)
+	page.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	screen.add_child(page)
+	page.size = Vector2(1344, 756)
+	keep_fitted(page, Color(0.35, 0.35, 0.45))
+	var mine = my_team()
+	var players = mine["players"]
+	# header
+	panel(page, 36, 28, 52, 58, Color(COLORS[CLUBS.find(mine["club"])]), Color("ffc857"))
+	text_at(page, mine["club"].left(1), 36, 40, 52, 26)
+	web_picture(page, mine.get("logo", ""), 30, 24, 64, 66)
+	text_at(page, mine["club"], 100, 30, 260, 26)
+	text_at(page, "★".repeat(clampi(int((strength(mine) - 45) / 8), 1, 5)), 100, 64, 130, 18, GOLD)
+	text_at(page, "🙂 المعنويات %d%%" % game["morale"], 250, 64, 180, 15, ACCENT)
+	text_at(page, "%s | قوة %d" % [FORMATIONS[int(game.get("formation", 0))][0], strength(mine)], 440, 64, 180)
+	button_at(page, "%d مليون" % game["money"], 930, 40, 90, 36, show_market)
+	button_at(page, "الموسم %d • ج %d" % [game["season"], min(rounds(), game["round"] + 1)], 1030, 40, 118, 36, show_table)
+	button_at(page, "استمرار ›", 1160, 34, 148, 46, show_home, Color("14a05a"), 20)
+	var tabs = [["الفريق", show_squad], ["التكتيك والتشكيلة", show_squad], ["العقود", show_contracts], ["الانتقالات", show_market], ["الترتيب", show_table], ["الأخبار", show_news]]
+	for k in tabs.size():
+		button_at(page, tabs[k][0], 36 + k * 172, 116, 164, 36, tabs[k][1], Color("14506a") if k == 1 else DARK)
+	# tactic summary
+	button_at(page, "العقلية: " + MENTAL[int(fc()["m"])], 416, 182, 310, 48, fc_next.bind("m"))
+	button_at(page, "الخطة: " + FORMATIONS[int(game.get("formation", 0))][0], 36, 182, 260, 48, next_formation, Color("14463a"), 18)
+	# pitch
+	shape(page, [Vector2(163, 264), Vector2(606, 264), Vector2(734, 715), Vector2(36, 715)], Color("1c6b3c"))
+	stroke(page, [Vector2(163, 264), Vector2(606, 264), Vector2(734, 715), Vector2(36, 715), Vector2(163, 264)], Color("ffffff66"))
+	stroke(page, [Vector2(100, 489), Vector2(670, 489)], Color("ffffff44"))
+	var spots = FORMATIONS[int(game.get("formation", 0))][1]
+	for link in [[0, 2], [0, 3], [1, 2], [2, 3], [3, 4], [1, 5], [2, 5], [2, 6], [3, 6], [3, 7], [4, 7], [5, 6], [6, 7], [5, 8], [5, 9], [6, 9], [7, 9], [7, 10]]:
+		var a = spots[link[0]]
+		var b = spots[link[1]]
+		stroke(page, [Vector2(a[0], a[1]), Vector2(b[0], b[1])], Color("2ee6a6aa"))
+	for k in 11:
+		var p = players[k]
+		var x = spots[k][0] - 42
+		var y = spots[k][1] - 49
+		button_at(page, "", x, y, 84, 100, pick.bind(k), Color("8a6a14") if k == picked else Color("152138"))
+		player_photo(page, p, x + 34, y + 4, 48, 56)
+		text_at(page, int(p["r"]), x + 2, y + 6, 30, 19)
+		text_at(page, pos_of(p), x + 2, y + 32, 32, 12, Color("9fb0cc"))
+		var parts = p["n"].split(" ")
+		var short = parts[0] if parts[parts.size() - 1] in ["Júnior", "Jr."] else parts[parts.size() - 1]
+		text_at(page, short, x, y + 62, 84, 13)
+		var fit_color = Color("e63946") if p["out"] > 0 else ACCENT
+		panel(page, x + 10, y + 86, 64 * p["fit"] / 100.0, 6, fit_color, fit_color)
+	# bench
+	panel(page, 758, 224, 196, 496)
+	text_at(page, "دكة البدلاء", 758, 236, 196, 17)
+	var scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	place(page, scroll, 766, 266, 180, 400)
+	var list = VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	for k in range(11, players.size()):
+		var p = players[k]
+		var row = Button.new()
+		row.text = "%d  %s\n%s | %s" % [p["r"], p["n"], pos_of(p), "%s %d" % [p.get("why", "مصاب"), p["out"]] if p["out"] > 0 else "%d%%" % p["fit"]]
+		row.custom_minimum_size.y = 58
+		row.clip_text = true
+		row.add_theme_font_size_override("font_size", 13)
+		if k == picked:
+			row.add_theme_color_override("font_color", GOLD)
+		row.pressed.connect(pick.bind(k))
+		list.add_child(row)
+		row_icon(row, p.get("img", ""))
+		row.add_theme_constant_override("icon_max_width", 40)
+	if picked >= 0 and players.size() > 16:
+		button_at(page, "بيع المحدد", 766, 674, 180, 36, sell, Color("8b1e2d"))
+	add_tactics(page)
+
+func draw_face(parent, x, y):
+	var head = panel(parent, x - 6, y + 8, 26, 30, Color("c68d63"), Color("c68d63"))
+	head.z_index = 0
+	panel(parent, x - 8, y + 4, 30, 12, Color("2b1d14"), Color("2b1d14"))
+	panel(parent, x - 14, y + 38, 42, 16, Color("b3263a"), Color("b3263a"))
+
+func picture(parent, path, x, y, w, h, tint = Color.WHITE):
+	if not ResourceLoader.exists(path):
+		return false
+	var image = TextureRect.new()
+	image.texture = load(path)
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	image.clip_contents = true
+	image.modulate = tint
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(parent, image, x, y, w, h)
+	return true
+
+const LEAGUES = [["caf.nations", "كأس أمم أفريقيا (المنتخبات)"], ["fifa.worldq.caf", "تصفيات أفريقيا لكأس العالم"], ["caf.champions", "دوري أبطال أفريقيا"], ["caf.confed", "كأس الكونفيدرالية الأفريقية"], ["egy.1", "الدوري المصري الممتاز"], ["mar.1", "البطولة المغربية الاحترافية"], ["tun.1", "الرابطة التونسية المحترفة الأولى"], ["alg.1", "الرابطة الجزائرية المحترفة الأولى"], ["rsa.1", "الدوري الجنوب أفريقي الممتاز"], ["rsa.2", "دوري الدرجة الأولى الجنوب أفريقي"], ["nga.1", "الدوري النيجيري للمحترفين"], ["gha.1", "الدوري الغاني الممتاز"], ["ken.1", "الدوري الكيني الممتاز"], ["uga.1", "الدوري الأوغندي الممتاز"], ["zam.1", "الدوري الزامبي الممتاز"], ["tan.1", "الدوري التنزاني الممتاز"], ["cod.1", "الدوري الكونغولي الممتاز (لينافوت)"], ["ang.1", "الدوري الأنغولي الممتاز (جيرابولا)"], ["sdn.1", "الدوري السوداني الممتاز"], ["lby.1", "الدوري الليبي الممتاز"], ["sen.1", "الدوري السنغالي الممتاز"], ["civ.1", "الدوري الإيفواري الممتاز"], ["cmr.1", "الدوري الكاميروني الممتاز (إليت وان)"], ["mli.1", "الدوري المالي الممتاز"], ["eth.1", "الدوري الإثيوبي الممتاز"], ["afc.asian.cup", "كأس أمم آسيا (المنتخبات)"], ["fifa.worldq.afc", "تصفيات آسيا لكأس العالم"], ["ksa.1", "دوري روشن السعودي"], ["afc.champions", "دوري أبطال آسيا للنخبة"], ["afc.cup", "دوري أبطال آسيا 2"], ["uae.1", "دوري أدنوك الإماراتي للمحترفين"], ["qat.1", "دوري نجوم قطر"], ["irq.1", "دوري نجوم العراق"], ["irn.1", "دوري المحترفين الإيراني"], ["kor.1", "الدوري الكوري الجنوبي (K League 1)"], ["jpn.1", "الدوري الياباني الممتاز (J1)"], ["chn.1", "الدوري الصيني الممتاز"], ["ind.1", "الدوري الهندي الممتاز"], ["tha.1", "الدوري التايلاندي الممتاز"], ["idn.1", "الدوري الإندونيسي الممتاز"], ["mys.1", "الدوري الماليزي الممتاز"], ["sgp.1", "الدوري السنغافوري الممتاز"], ["uzb.1", "الدوري الأوزبكي الممتاز"], ["jor.1", "الدوري الأردني للمحترفين"], ["kwt.1", "الدوري الكويتي الممتاز"], ["vnm.1", "الدوري الفيتنامي الممتاز (V.League 1)"], ["bhr.1", "الدوري البحريني الممتاز"], ["omn.1", "الدوري العُماني للمحترفين"], ["uefa.euro", "كأس أمم أوروبا (اليورو)"], ["uefa.nations", "دوري الأمم الأوروبية"], ["fifa.worldq.uefa", "تصفيات أوروبا لكأس العالم"], ["eng.1", "الدوري الإنجليزي الممتاز"], ["eng.2", "دوري البطولة الإنجليزية (تشامبيونشيب)"], ["eng.3", "دوري الدرجة الأولى الإنجليزي"], ["eng.4", "دوري الدرجة الثانية الإنجليزي"], ["esp.1", "الدوري الإسباني (الليغا)"], ["esp.2", "الدوري الإسباني الدرجة الثانية"], ["ger.1", "الدوري الألماني (البوندسليغا)"], ["ger.2", "الدوري الألماني الدرجة الثانية"], ["ita.1", "الدوري الإيطالي (سيري آ)"], ["ita.2", "الدوري الإيطالي الدرجة الثانية"], ["fra.1", "الدوري الفرنسي (ليغ 1)"], ["fra.2", "الدوري الفرنسي الدرجة الثانية"], ["uefa.champions", "دوري أبطال أوروبا"], ["uefa.europa", "الدوري الأوروبي"], ["uefa.europa.conf", "دوري المؤتمر الأوروبي"], ["por.1", "الدوري البرتغالي الممتاز"], ["ned.1", "الدوري الهولندي الممتاز"], ["ned.2", "الدوري الهولندي الدرجة الثانية"], ["tur.1", "الدوري التركي الممتاز"], ["bel.1", "الدوري البلجيكي الممتاز"], ["sco.1", "الدوري الاسكتلندي الممتاز"], ["gre.1", "الدوري اليوناني الممتاز"], ["aut.1", "الدوري النمساوي الممتاز"], ["sui.1", "الدوري السويسري الممتاز"], ["den.1", "الدوري الدنماركي الممتاز"], ["nor.1", "الدوري النرويجي الممتاز"], ["swe.1", "الدوري السويدي الممتاز"], ["rus.1", "الدوري الروسي الممتاز"], ["rou.1", "الدوري الروماني الممتاز"], ["cyp.1", "الدوري القبرصي الممتاز"], ["concacaf.gold", "الكأس الذهبية للكونكاكاف"], ["concacaf.nations.league", "دوري أمم الكونكاكاف"], ["fifa.worldq.concacaf", "تصفيات الكونكاكاف لكأس العالم"], ["usa.1", "الدوري الأمريكي للمحترفين (MLS)"], ["usa.usl.1", "دوري USL الأمريكي"], ["mex.1", "الدوري المكسيكي الممتاز (Liga MX)"], ["mex.2", "الدوري المكسيكي الدرجة الثانية"], ["concacaf.champions", "كأس أبطال الكونكاكاف"], ["crc.1", "الدوري الكوستاريكي الممتاز"], ["hon.1", "الدوري الهندوراسي الممتاز"], ["gua.1", "الدوري الغواتيمالي الممتاز"], ["slv.1", "الدوري السلفادوري الممتاز"], ["conmebol.america", "كوبا أمريكا (المنتخبات)"], ["fifa.worldq.conmebol", "تصفيات أمريكا الجنوبية لكأس العالم"], ["conmebol.libertadores", "كوبا ليبرتادوريس"], ["conmebol.sudamericana", "كوبا سودأمريكانا"], ["bra.1", "الدوري البرازيلي الممتاز"], ["bra.2", "الدوري البرازيلي الدرجة الثانية"], ["arg.1", "الدوري الأرجنتيني الممتاز"], ["arg.2", "الدوري الأرجنتيني الدرجة الثانية"], ["col.1", "الدوري الكولومبي الممتاز"], ["chi.1", "الدوري التشيلي الممتاز"], ["uru.1", "الدوري الأوروغواياني الممتاز"], ["ecu.1", "الدوري الإكوادوري الممتاز"], ["per.1", "الدوري البيروفي الممتاز"], ["par.1", "الدوري الباراغواياني الممتاز"], ["ven.1", "الدوري الفنزويلي الممتاز"], ["bol.1", "الدوري البوليفي الممتاز"], ["ofc.nations", "كأس أمم أوقيانوسيا (المنتخبات)"], ["fifa.worldq.ofc", "تصفيات أوقيانوسيا لكأس العالم"], ["aus.1", "الدوري الأسترالي الممتاز (للرجال)"], ["fifa.world", "كأس العالم"]]
+const LOGOS = {"caf.nations": "https://a.espncdn.com/i/leaguelogos/soccer/500/76.png", "fifa.worldq.caf": "https://a.espncdn.com/i/leaguelogos/soccer/500/63.png", "caf.champions": "https://a.espncdn.com/i/leaguelogos/soccer/500/2391.png", "fifa.worldq.afc": "https://a.espncdn.com/i/leaguelogos/soccer/500/62.png", "ksa.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/2488.png", "afc.champions": "https://a.espncdn.com/i/leaguelogos/soccer/500/2200.png", "afc.cup": "https://a.espncdn.com/i/leaguelogos/soccer/500/2243.png", "jpn.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/2199.png", "chn.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/2350.png", "ind.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/2334.png", "tha.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/2341.png", "idn.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/2336.png", "mys.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/2340.png", "sgp.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/2338.png", "uefa.euro": "https://a.espncdn.com/i/leaguelogos/soccer/500/74.png", "uefa.nations": "https://a.espncdn.com/i/leaguelogos/soccer/500/2395.png", "fifa.worldq.uefa": "https://a.espncdn.com/i/leaguelogos/soccer/500/67.png", "uefa.champions": "https://a.espncdn.com/i/leaguelogos/soccer/500/2.png", "uefa.europa": "https://a.espncdn.com/i/leaguelogos/soccer/500/2310.png", "uefa.europa.conf": "https://a.espncdn.com/i/leaguelogos/soccer/500/20296.png", "eng.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/23.png", "eng.2": "https://a.espncdn.com/i/leaguelogos/soccer/500/24.png", "eng.3": "https://a.espncdn.com/i/leaguelogos/soccer/500/25.png", "eng.4": "https://a.espncdn.com/i/leaguelogos/soccer/500/26.png", "esp.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/15.png", "esp.2": "https://a.espncdn.com/i/leaguelogos/soccer/500/107.png", "ger.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/10.png", "ger.2": "https://a.espncdn.com/i/leaguelogos/soccer/500/97.png", "ita.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/12.png", "ita.2": "https://a.espncdn.com/i/leaguelogos/soccer/500/99.png", "fra.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/9.png", "fra.2": "https://a.espncdn.com/i/leaguelogos/soccer/500/96.png", "por.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/14.png", "ned.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/11.png", "ned.2": "https://a.espncdn.com/i/leaguelogos/soccer/500/105.png", "tur.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/18.png", "bel.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/6.png", "sco.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/45.png", "gre.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/98.png", "aut.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/5.png", "sui.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/17.png", "swe.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/16.png", "rus.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/106.png", "concacaf.gold": "https://a.espncdn.com/i/leaguelogos/soccer/500/59.png", "concacaf.nations.league": "https://a.espncdn.com/i/leaguelogos/soccer/500/2406.png", "fifa.worldq.concacaf": "https://a.espncdn.com/i/leaguelogos/soccer/500/64.png", "concacaf.champions": "https://a.espncdn.com/i/leaguelogos/soccer/500/2298.png", "usa.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/19.png", "usa.usl.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/2292.png", "mex.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/22.png", "mex.2": "https://a.espncdn.com/i/leaguelogos/soccer/500/2306.png", "crc.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/2245.png", "hon.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/2247.png", "gua.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/2248.png", "slv.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/2244.png", "conmebol.america": "https://a.espncdn.com/i/leaguelogos/soccer/500/83.png", "fifa.worldq.conmebol": "https://a.espncdn.com/i/leaguelogos/soccer/500/65.png", "conmebol.libertadores": "https://a.espncdn.com/i/leaguelogos/soccer/500/58.png", "conmebol.sudamericana": "https://a.espncdn.com/i/leaguelogos/soccer/500/1208.png", "bra.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/85.png", "bra.2": "https://a.espncdn.com/i/leaguelogos/soccer/500/2299.png", "arg.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/1.png", "arg.2": "https://a.espncdn.com/i/leaguelogos/soccer/500/2294.png", "col.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/1543.png", "chi.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/86.png", "uru.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/1592.png", "ecu.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/1944.png", "per.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/1813.png", "par.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/1892.png", "ven.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/1947.png", "bol.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/1949.png", "fifa.worldq.ofc": "https://a.espncdn.com/i/leaguelogos/soccer/500/66.png", "aus.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/1308.png", "aus.w.1": "https://a.espncdn.com/i/leaguelogos/soccer/500/2402.png", "fifa.world": "https://a.espncdn.com/i/leaguelogos/soccer/500/4.png"}
+const ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer/"
+
+func rounds():
+	if game.has("fmt"):
+		return FORMATS[game["fmt"]][1]
+	return (game["teams"].size() - 1) * 2
+
+func fetch(url):
+	var request = HTTPRequest.new()
+	request.timeout = 20
+	add_child(request)
+	if request.request(url, ["User-Agent: Mozilla/5.0"]) != OK:
+		request.queue_free()
+		return PackedByteArray()
+	var reply = await request.request_completed
+	request.queue_free()
+	return reply[3] if reply[1] == 200 else PackedByteArray()
+
+func fetch_json(url):
+	var body = await fetch(url)
+	var data = JSON.parse_string(body.get_string_from_utf8()) if body.size() > 0 else null
+	return data if data is Dictionary else {}
+
+func fetch_texture(url):
+	if url == "":
+		return null
+	var path = "user://" + url.md5_text() + ".img"
+	var bytes = FileAccess.get_file_as_bytes(path)
+	if bytes.size() == 0:
+		bytes = await fetch(url)
+	if bytes.size() < 12:
+		return null
+	var image = Image.new()
+	var error = ERR_FILE_UNRECOGNIZED
+	if bytes[0] == 0x89:
+		error = image.load_png_from_buffer(bytes)
+	elif bytes[0] == 0xFF:
+		error = image.load_jpg_from_buffer(bytes)
+	elif bytes[0] == 0x52:
+		error = image.load_webp_from_buffer(bytes)
+	if error != OK:
+		return null
+	if not FileAccess.file_exists(path):
+		var file = FileAccess.open(path, FileAccess.WRITE)
+		file.store_buffer(bytes)
+	return ImageTexture.create_from_image(image)
+
+func web_picture(parent, url, x, y, w, h):
+	var rect = TextureRect.new()
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(parent, rect, x, y, w, h)
+	var texture = await fetch_texture(url)
+	if is_instance_valid(rect):
+		rect.texture = texture
+
+func player_photo(parent, player, x, y, w, h):
+	if not player.has("img"):
+		var data = await fetch_json("https://www.thesportsdb.com/api/v1/json/123/searchplayers.php?p=" + player["n"].uri_encode())
+		var found = data.get("player")
+		if found is Array and found.size() > 0:
+			var link = found[0].get("strCutout")
+			if not link:
+				link = found[0].get("strThumb")
+			player["img"] = link if link else ""
+		if player.get("img", "") == "":
+			var wiki = await fetch_json("https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=1&prop=pageimages&pithumbsize=240&gsrsearch=" + (player["n"] + " footballer").uri_encode())
+			var pages = wiki.get("query", {}).get("pages", {})
+			for page in pages.values():
+				if player["n"].get_slice(" ", player["n"].get_slice_count(" ") - 1) in page.get("title", ""):
+					player["img"] = page.get("thumbnail", {}).get("source", "")
+		if player.has("img"):
+			save_game()
+	if is_instance_valid(parent):
+		web_picture(parent, player.get("img", ""), x, y, w, h)
+
+func icon_button(text, url, action):
+	add_button(text, action)
+	var button = box.get_child(box.get_child_count() - 1)
+	button.expand_icon = true
+	var texture = await fetch_texture(url)
+	if is_instance_valid(button):
+		button.icon = texture
+
+func build_squad(athletes, base):
+	var pool = []
+	for a in athletes:
+		var letter = str(as_dict(a.get("position")).get("abbreviation", "M")).left(1)
+		var pos = {"G": "حارس", "D": "دفاع", "M": "وسط", "F": "هجوم"}.get(letter, "وسط")
+		var player = make_player(pos, base - 4, base + 3)
+		player["n"] = a.get("displayName", player["n"])
+		var exact = role_code(str(a.get("detail", "")))
+		if exact != "":
+			player["pos"] = exact
+		player["age"] = int(as_num(a.get("age"), player["age"]))
+		var shot = as_text(as_dict(a.get("headshot")).get("href"))
+		if shot != "":
+			player["img"] = shot
+		var bio = {}
+		for pair in [["nat", "citizenship"], ["height", "displayHeight"], ["weight", "displayWeight"], ["num", "jersey"]]:
+			var value = str(a.get(pair[1], ""))
+			if value != "":
+				bio[pair[0]] = value
+		if not bio.is_empty():
+			player["info"] = bio
+		player["r"] = star(player["n"]) if star(player["n"]) > 0 else player["r"]
+		if a.get("value", 0) > 0:
+			player["v"] = a["value"]
+			player["r"] = value_rating(a["value"], player["age"], player["n"])
+		elif star(player["n"]) == 0 and player["age"] <= 21:
+			player["r"] = min(player["r"], base - 8)
+		pool.append(player)
+	pool.sort_custom(func(a, b): return a["r"] > b["r"])
+	var squad = []
+	for pos in POS:
+		var pick_at = 0
+		for i in pool.size():
+			if pool[i]["p"] == pos:
+				pick_at = i
+				break
+		if pool.size() > 0:
+			squad.append(pool.pop_at(pick_at))
+	squad.append_array(pool.slice(0, 6))
+	return squad
+
+const FORMATS = {"uefa.champions": [36, 8], "uefa.europa": [36, 8], "uefa.europa.conf": [36, 6], "fifa.world": [48, 3], "uefa.euro": [24, 3], "caf.nations": [24, 3], "afc.asian.cup": [24, 3], "conmebol.america": [16, 3], "concacaf.gold": [16, 3], "conmebol.libertadores": [32, 6], "conmebol.sudamericana": [32, 6], "caf.champions": [16, 6], "caf.confed": [16, 6]}
+const QUALIFY = {16: 8, 24: 16, 32: 16, 48: 32}
+const TWO_LEGS = ["conmebol.libertadores", "conmebol.sudamericana", "caf.champions", "caf.confed"]
+
+func league_ids(slug):
+	var ids = []
+	var data = await fetch_json("https://site.api.espn.com/apis/v2/sports/soccer/" + slug + "/standings")
+	for group in data.get("children", []):
+		for entry in group.get("standings", {}).get("entries", []):
+			ids.append(str(entry["team"]["id"]))
+	return ids
+
+const TM = "https://tmapi-alpha.transfermarkt.technology"
+const TM_IDS = {"eng.1": "GB1", "eng.2": "GB2", "eng.3": "GB3", "eng.4": "GB4", "esp.1": "ES1", "esp.2": "ES2", "ger.1": "L1", "ger.2": "L2", "ita.1": "IT1", "ita.2": "IT2", "fra.1": "FR1", "fra.2": "FR2", "uefa.champions": "CL", "uefa.europa": "EL", "por.1": "PO1", "ned.1": "NL1", "ned.2": "NL2", "tur.1": "TR1", "bel.1": "BE1", "sco.1": "SC1", "gre.1": "GR1", "aut.1": "A1", "sui.1": "C1", "den.1": "DK1", "nor.1": "NO1", "swe.1": "SE1", "rus.1": "RU1", "rou.1": "RO1", "cyp.1": "ZYP1", "ksa.1": "SA1", "egy.1": "EGY1", "mar.1": "MAR1", "alg.1": "ALG1", "tun.1": "TUN1", "rsa.1": "SFA1", "gha.1": "GHPL", "uae.1": "UAE1", "qat.1": "QSL", "irq.1": "IRQ1", "irn.1": "IRN1", "uzb.1": "UZ1", "jor.1": "JO1L", "ind.1": "IND1", "tha.1": "THA1", "idn.1": "IN1L", "mys.1": "MAL1", "sgp.1": "SIN1", "vnm.1": "VIE1", "bhr.1": "BH1L", "omn.1": "OM1L", "bra.1": "BRA1", "bra.2": "BRA2", "arg.1": "AR1N", "arg.2": "ARG2", "usa.1": "MLS1", "usa.usl.1": "USL", "mex.1": "MEX1", "mex.2": "MEX2", "crc.1": "CRPD", "col.1": "COLP", "chi.1": "CLPD", "ecu.1": "EC1N", "uru.1": "URU1", "par.1": "PR1A", "ven.1": "VZ1L", "bol.1": "BO1A", "jpn.1": "JAP1", "chn.1": "CSL", "kor.1": "RSK1", "aus.1": "AUS1"}
+const PYRAMIDS = [["eng.1", "eng.2", "eng.3", "eng.4"], ["esp.1", "esp.2"], ["ger.1", "ger.2"], ["ita.1", "ita.2"], ["fra.1", "fra.2"], ["ned.1", "ned.2"], ["bra.1", "bra.2"]]
+const SLOTS = {"eng": [3, 3, 4], "esp": [3], "ita": [3], "ger": [2], "fra": [2], "ned": [2], "bra": [4]}
+const EUROPE = {"eng": [4, 5, 6], "esp": [4, 5, 6], "ger": [4, 5, 6], "ita": [4, 5, 6], "fra": [3, 4, 5], "ned": [2, 3, 4]}
+
+func as_dict(value):
+	return value if value is Dictionary else {}
+
+func as_list(value):
+	return value if value is Array else []
+
+func as_text(value):
+	return value if value is String else ""
+
+func as_num(value, fallback = 0.0):
+	return float(value) if value is float or value is int or (value is String and value.is_valid_float()) else float(fallback)
+
+func tm_batch(kind, ids):
+	var out = []
+	for start in range(0, ids.size(), 50):
+		var query = "&".join(ids.slice(start, start + 50).map(func(v): return "ids%5B%5D=" + str(v)))
+		var data = await fetch_json(TM + "/" + kind + "?" + query)
+		out.append_array(as_list(data.get("data")))
+	return out
+
+func league_teams(slug):
+	var out = []
+	if TM_IDS.has(slug) and not FORMATS.has(slug):
+		var table_data = await fetch_json(TM + "/competition/" + TM_IDS[slug] + "/table")
+		var tables = as_list(as_dict(table_data.get("data")).get("tables"))
+		if tables.size() > 0:
+			var ids = as_list(as_dict(tables[0]).get("clubs")).map(func(c): return str(int(str(c.get("clubId", "0")))))
+			for c in await tm_batch("clubs", ids):
+				var id = str(int(str(c.get("id", "0"))))
+				out.append({"id": "tm:" + id, "club": c.get("name", id), "logo": "https://tmssl.akamaized.net/images/wappen/head/" + id + ".png"})
+	var expected = int(LEAGUE_SIZE.get(slug, 0))
+	if out.size() > 1 and out.size() >= expected:
+		return out
+	var from_values = out
+	out = []
+	var data = await fetch_json(ESPN + slug + "/teams?limit=100")
+	if data.has("sports"):
+		for item in data["sports"][0]["leagues"][0]["teams"]:
+			var t = item["team"]
+			var logos = t.get("logos", [])
+			out.append({"id": t["id"], "club": t["displayName"], "logo": logos[0]["href"] if logos.size() > 0 else ""})
+	return out if out.size() >= from_values.size() else from_values
+
+func load_squad(slug, entry, base, results, index):
+	var athletes = await roster(slug, entry["id"])
+	results[index] = build_squad(athletes, club_base(entry["club"], base))
+
+func roster(slug, id):
+	var athletes = []
+	if str(id).begins_with("tm:"):
+		var reply = await fetch_json(TM + "/club/" + str(id).substr(3) + "/squad")
+		var ids = as_list(as_dict(reply.get("data")).get("squad")).map(func(r): return str(int(str(r.get("playerId", "0")))))
+		for p in await tm_batch("players", ids):
+			if not p is Dictionary:
+				continue
+			var info = as_dict(p.get("attributes"))
+			var role = (str(info.get("positionGroup", "")) + " " + str(info.get("position", ""))).to_lower()
+			var letter = "G" if "keeper" in role else ("M" if "mid" in role else ("D" if "back" in role or "defen" in role else "F"))
+			var market = as_dict(as_dict(p.get("marketValueDetails")).get("current"))
+			athletes.append({"displayName": str(p.get("name", "?")), "detail": role, "position": {"abbreviation": letter}, "age": as_num(as_dict(p.get("lifeDates")).get("age"), 25), "headshot": {"href": as_text(p.get("portraitUrl"))}, "value": as_num(market.get("value")) / 1000000.0})
+		return athletes
+	var data = await fetch_json(ESPN + slug + "/teams/" + str(id) + "/roster")
+	athletes = data.get("athletes", [])
+	if athletes.size() > 0 and athletes[0].has("items"):
+		var flat = []
+		for group in athletes:
+			flat.append_array(group["items"])
+		athletes = flat
+	return athletes
+
+func squad_value(team):
+	var total = 0.0
+	for p in team["players"]:
+		total += float(p.get("v", price(p)))
+	return int(total)
+
+func init_pyramid(slug):
+	var career = game
+	for chain in PYRAMIDS:
+		if not slug in chain:
+			continue
+		var divisions = []
+		for level in chain.size():
+			var clubs = await league_teams(chain[level])
+			if clubs.size() < 2:
+				return
+			for club in clubs:
+				club["r"] = 77 - level * 5 + randi_range(-4, 4)
+			divisions.append(clubs)
+		if not is_same(career, game):
+			return
+		game["pyr"] = divisions
+		game["chain"] = chain
+		game["lvl"] = chain.find(slug)
+		save_game()
+
+func move_divisions():
+	var mine = my_team()["club"]
+	var level = int(game["lvl"])
+	var country = game["chain"][0].get_slice(".", 0)
+	var ranked = []
+	for i in game["pyr"].size():
+		var list = game["pyr"][i].duplicate()
+		if i == level:
+			var names = table().map(func(t): return t["club"])
+			list.sort_custom(func(a, b): return names.find(a["club"]) < names.find(b["club"]))
+		else:
+			var luck = {}
+			for t in list:
+				luck[t["club"]] = t["r"] + randf_range(-7, 7)
+			list.sort_custom(func(a, b): return luck[a["club"]] > luck[b["club"]])
+		ranked.append(list)
+	var next = ranked.map(func(l): return l.duplicate())
+	for i in ranked.size() - 1:
+		var count = int(SLOTS[country][i])
+		var down = ranked[i].slice(ranked[i].size() - count)
+		var up = ranked[i + 1].slice(0, count)
+		if country in ["eng", "esp", "ita"]:
+			up = ranked[i + 1].slice(0, count - 1)
+			var playoff = ranked[i + 1].slice(count - 1, count + 3)
+			var winner = playoff.pick_random()
+			up.append(winner)
+			add_news("ملحق الصعود: " + winner["club"] + " صعد")
+		for t in down:
+			next[i].erase(t)
+			next[i + 1].append(t)
+		for t in up:
+			next[i + 1].erase(t)
+			next[i].append(t)
+	var place = ranked[level].map(func(t): return t["club"]).find(mine)
+	game.erase("europe")
+	if level == 0 and EUROPE.has(country):
+		var limits = EUROPE[country]
+		for k in 3:
+			if place < limits[k]:
+				game["europe"] = ["uefa.champions", "uefa.europa", "uefa.europa.conf"][k]
+				break
+	game["pyr"] = next
+	var new_level = level
+	for i in next.size():
+		if next[i].any(func(t): return t["club"] == mine):
+			new_level = i
+	if new_level != level:
+		add_news("🎉 صعدتوا درجة!" if new_level < level else "هبطتوا درجة")
+	game["lvl"] = new_level
+	var old = {}
+	for t in game["teams"]:
+		old[t["club"]] = t
+	var teams = [old[mine]]
+	clear()
+	add_label("جاري تجهيز الموسم الجديد...")
+	for entry in next[new_level]:
+		if entry["club"] == mine:
+			continue
+		if old.has(entry["club"]):
+			teams.append(old[entry["club"]])
+			continue
+		var athletes = await roster(game["chain"][new_level], entry["id"])
+		var squad = build_squad(athletes, int(entry["r"]))
+		if squad.size() < 11:
+			squad = POS.map(func(p): return make_player(p, int(entry["r"]) - 6, int(entry["r"]) + 6))
+		teams.append({"club": entry["club"], "logo": entry["logo"], "players": squad})
+	if teams.size() % 2 == 1:
+		teams.pop_back()
+	game["teams"] = teams
+	game["me"] = 0
+
+func europe_comp():
+	var slug = game["europe"]
+	var data = await fetch_json("https://site.api.espn.com/apis/v2/sports/soccer/" + slug + "/standings")
+	var names = []
+	for group in data.get("children", []):
+		for entry in group.get("standings", {}).get("entries", []):
+			names.append(entry["team"]["displayName"])
+	var mine = my_team()["club"]
+	names.erase(mine)
+	if names.size() < 35:
+		add_news("تعذر تحميل البطولة الأوروبية")
+		return
+	names.shuffle()
+	var base = 80 - ["uefa.champions", "uefa.europa", "uefa.europa.conf"].find(slug) * 5
+	var teams = []
+	for n in [mine] + names.slice(0, 35):
+		teams.append({"n": n, "r": base + randi_range(-6, 6), "pts": 0, "gf": 0, "ga": 0})
+	var order = range(36)
+	order.shuffle()
+	game["comp"] = {"type": "ucl", "days": FORMATS[slug][1], "teams": teams, "order": order, "day": 0, "stage": "league", "ko": [], "msg": league_name(slug)}
+	add_news("اتأهلتوا لـ " + league_name(slug))
+	save_game()
+	show_home()
+
+func career_comp():
+	var teams = []
+	for t in game["teams"]:
+		teams.append({"n": t["club"], "r": strength(t), "pts": 0, "gf": 0, "ga": 0})
+	var order = range(teams.size())
+	order.shuffle()
+	var type = "ucl" if FORMATS[game["fmt"]][0] == 36 else "wc"
+	game["comp"] = {"type": type, "career": true, "teams": teams, "order": order, "day": 0, "stage": "league", "ko": [], "msg": league_name(game["fmt"])}
+
+func start_real(slug, list, chosen):
+	busy = true
+	clear()
+	add_label("جاري تحميل اللاعيبة، استنى شوية...")
+	var progress = box.get_child(0)
+	var ordered = [list[chosen]]
+	var need = FORMATS[slug][0] if FORMATS.has(slug) else 48
+	var real_ids = []
+	if FORMATS.has(slug):
+		real_ids = await league_ids(slug)
+	for i in list.size():
+		if i != chosen and ordered.size() < need and (real_ids.size() < need or str(list[i]["id"]) in real_ids):
+			ordered.append(list[i])
+	var base = 77 if slug in ["eng.1", "esp.1", "ger.1", "ita.1", "fra.1"] else 68
+	var results = {}
+	for start in range(0, ordered.size(), 4):
+		var last = min(start + 4, ordered.size())
+		for k in range(start, last):
+			load_squad(slug, ordered[k], base, results, k)
+		var waited = 0.0
+		while waited < 25.0 and range(start, last).any(func(k): return not results.has(k)):
+			progress.text = "جاري التحميل: %d من %d" % [results.size(), ordered.size()]
+			await get_tree().create_timer(0.25).timeout
+			waited += 0.25
+	var teams = []
+	var missing = []
+	for k in ordered.size():
+		var entry = ordered[k]
+		var squad = results.get(k, [])
+		if squad.size() < 11 and k > 0:
+			squad = POS.map(func(p): return make_player(p, base - 8, base + 8))
+			missing.append(entry["club"])
+		if squad.size() >= 11:
+			teams.append({"club": entry["club"], "logo": entry["logo"], "players": squad})
+	busy = false
+	if teams.size() < 2 or teams[0]["club"] != list[chosen]["club"]:
+		progress.text = "قايمة لاعيبة الفريق ده مش متاحة"
+		add_button("رجوع", show_leagues)
+		return
+	if FORMATS.has(slug) and teams.size() != need:
+		progress.text = "بيانات البطولة ناقصة، جرّب تاني"
+		add_button("رجوع", show_leagues)
+		return
+	if teams.size() % 2 == 1:
+		teams.pop_back()
+	game = {"me": 0, "teams": teams, "money": 25, "season": 1, "tactic": 0, "real": true}
+	if teams[0]["players"].any(func(p): return p.has("v")):
+		game["money"] = clampi(int(squad_value(teams[0]) * 0.04), 5, 150)
+	if FORMATS.has(slug):
+		game["fmt"] = slug
+	progress.text = "جاري تجهيز الموسم..."
+	start_season()
+	init_pyramid(slug)
+	if missing.size() > 0:
+		add_news("تعذر تحميل %d فريق، تشكيلتهم تقديرية: %s" % [missing.size(), "، ".join(missing.slice(0, 3))])
+		save_game()
+		show_home()
+
+var pick_slug = "eng.1"
+var pick_list = []
+var pick_team = 0
+var pick_page = 0
+var kind = 0
+var continent = "أوروبا"
+var search = ""
+
+func wide_page():
+	clear()
+	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
+	get_window().content_scale_size = Vector2i(1344, 756)
+	screen = Control.new()
+	screen.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	add_child(screen)
+	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var back = ColorRect.new()
+	back.color = DARK
+	screen.add_child(back)
+	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var view = get_viewport_rect().size
+	var zoom = min(view.x / 1344.0, view.y / 756.0)
+	var page = Control.new()
+	page.scale = Vector2(zoom, zoom)
+	place(screen, page, 0, 0, 1344, 756)
+	keep_fitted(page, Color(0.55, 0.55, 0.65))
+	return page
+
+func show_menu():
+	var page = wide_page()
+	panel(page, 146, 100, 342, 580, Color("101a2be6"))
+	text_at(page, "PRO MANAGER 26", 146, 130, 342, 32, ACCENT)
+	var items = []
+	if not game.is_empty():
+		items.append(["▶  متابعة المسيرة\nكمّل موسمك", show_home])
+	items.append(["＋  مسيرة جديدة\nأندية ومنتخبات", show_leagues])
+	items.append(["⚡  دوري سريع\nفرق خيالية", show_clubs])
+	if not game.is_empty():
+		items.append(["📋  التشكيلة والتكتيك\nخطتك ولاعيبتك", show_squad])
+		items.append(["📰  الأخبار", show_news])
+	items.append(["⏻  خروج", get_tree().quit])
+	for k in items.size():
+		button_at(page, items[k][0], 158, 210 + k * 72, 318, 62, items[k][1], Color("0f4c5c") if k == 0 else Color("16233a"), 16)
+	text_at(page, "👤 المدرب هشام  •  LVL %d" % (1 + int(game.get("xp", 0)) / 100), 973, 40, 278, 20)
+	panel(page, 823, 100, 376, 580, Color("101a2be6"))
+	if game.is_empty():
+		text_at(page, "ابدأ أول مسيرة ليك", 823, 360, 376, 26)
+		return
+	setup_career()
+	var mine = my_team()
+	if not picture(page, "res://manager.png", 825, 102, 372, 240):
+		web_picture(page, mine.get("logo", ""), 931, 130, 160, 180)
+	text_at(page, "المسيرة الحالية", 823, 362, 376, 15, ACCENT)
+	text_at(page, mine["club"], 823, 386, 376, 30)
+	text_at(page, "المركز %d  |  الماتشات %d  |  %d مليون" % [table().find(mine) + 1, mine["played"], game["money"]], 823, 434, 376, 16)
+	if game["round"] < rounds():
+		var other = rival()
+		text_at(page, "الماتش الجاي", 823, 480, 376, 15, ACCENT)
+		web_picture(page, mine.get("logo", ""), 880, 510, 60, 60)
+		web_picture(page, other.get("logo", ""), 1082, 510, 60, 60)
+		text_at(page, "VS", 981, 525, 60, 22)
+		text_at(page, mine["club"], 835, 576, 150, 14)
+		text_at(page, other["club"], 1037, 576, 150, 14)
+	button_at(page, "الخطة: %s 4-3-3 | المعنويات %d%%" % [MENTAL[int(fc()["m"])], game["morale"]], 839, 612, 344, 50, show_squad)
+
+func show_leagues():
+	show_picker()
+	if pick_list.is_empty():
+		load_teams(pick_slug)
+
+const CLUB_LEAGUES = {
+	"أوروبا": ["eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "por.1", "ned.1", "tur.1", "bel.1", "sco.1", "gre.1", "aut.1", "sui.1", "den.1", "nor.1", "swe.1", "rus.1", "rou.1", "cyp.1", "eng.2", "eng.3", "eng.4", "esp.2", "ger.2", "ita.2", "fra.2", "ned.2"],
+	"أفريقيا": ["egy.1", "mar.1", "tun.1", "alg.1", "rsa.1", "rsa.2", "nga.1", "gha.1", "ken.1", "uga.1", "zam.1", "tan.1", "cod.1", "ang.1", "sdn.1", "lby.1", "sen.1", "civ.1", "cmr.1", "mli.1", "eth.1"],
+	"آسيا": ["ksa.1", "uae.1", "qat.1", "irq.1", "irn.1", "kor.1", "jpn.1", "chn.1", "ind.1", "tha.1", "idn.1", "mys.1", "sgp.1", "uzb.1", "jor.1", "kwt.1", "vnm.1", "bhr.1", "omn.1", "aus.1"],
+	"أمريكا الشمالية": ["usa.1", "mex.1", "crc.1", "hon.1", "gua.1", "slv.1", "usa.usl.1", "mex.2"],
+	"أمريكا الجنوبية": ["bra.1", "arg.1", "col.1", "chi.1", "uru.1", "ecu.1", "per.1", "par.1", "ven.1", "bol.1", "bra.2", "arg.2"]}
+const NATION_LISTS = {
+	"أوروبا": "fifa.worldq.uefa", "أفريقيا": "fifa.worldq.caf", "آسيا": "fifa.worldq.afc",
+	"أمريكا الشمالية": "fifa.worldq.concacaf", "أمريكا الجنوبية": "fifa.worldq.conmebol", "أوقيانوسيا": "fifa.worldq.ofc"}
+const CUPS = {
+	"العالم": ["fifa.world"],
+	"أوروبا": ["uefa.champions", "uefa.europa", "uefa.europa.conf", "uefa.euro", "uefa.nations"],
+	"أفريقيا": ["caf.champions", "caf.confed", "caf.nations"],
+	"آسيا": ["afc.champions", "afc.cup", "afc.asian.cup"],
+	"أمريكا الشمالية": ["concacaf.champions", "concacaf.gold", "concacaf.nations.league"],
+	"أمريكا الجنوبية": ["conmebol.libertadores", "conmebol.sudamericana", "conmebol.america"],
+	"أوقيانوسيا": ["ofc.nations"]}
+
+func league_icon(button, slug):
+	button.expand_icon = true
+	var texture = await fetch_texture(LOGOS.get(slug, ""))
+	if is_instance_valid(button):
+		button.icon = texture
+
+func league_name(slug):
+	for league in LEAGUES:
+		if league[0] == slug:
+			return league[1]
+	return slug
+
+func set_kind(value):
+	kind = value
+	continent = "العالم" if value == 2 else "أوروبا"
+	load_teams(["eng.1", "fifa.worldq.uefa", "fifa.world"][value])
+
+func set_continent(value):
+	continent = value
+	if kind == 1:
+		load_teams(NATION_LISTS[value])
+	else:
+		show_picker()
+
+func load_teams(slug):
+	pick_slug = slug
+	pick_list = []
+	pick_team = 0
+	pick_page = 0
+	search = ""
+	show_picker("جاري التحميل...")
+	var ticket = screen
+	var found = await league_teams(slug)
+	if ticket != screen or slug != pick_slug:
+		return
+	pick_list = found
+	show_picker("" if pick_list.size() > 0 else "مفيش بيانات، أو النت فاصل")
+
+func choose_team(i):
+	pick_team = i
+	show_picker()
+
+func turn_page(step):
+	pick_page = max(0, pick_page + step)
+	show_picker()
+
+func do_search(value):
+	search = value
+	pick_page = 0
+	show_picker()
+
+func confirm_team():
+	if pick_team < pick_list.size():
+		start_real(pick_slug, pick_list, pick_team)
+
+func show_picker(status = ""):
+	var page = wide_page()
+	text_at(page, "اختار فريقك", 56, 30, 354, 34)
+	button_at(page, "تأكيد الاختيار ›", 1091, 37, 197, 38, confirm_team, Color("14a05a"), 17)
+	button_at(page, "‹ رجوع", 960, 37, 110, 38, show_menu)
+	var names = ["الأندية", "المنتخبات", "البطولات"]
+	for k in 3:
+		button_at(page, names[k], 56 + k * 124, 108, 116, 36, set_kind.bind(k), Color("14506a") if kind == k else DARK, 17)
+	var input = LineEdit.new()
+	input.placeholder_text = "ابحث عن فريق ثم Enter"
+	input.text = search
+	input.text_submitted.connect(do_search)
+	place(page, input, 56, 158, 292, 34)
+	panel(page, 56, 206, 292, 514)
+	var scroll = ScrollContainer.new()
+	place(page, scroll, 68, 218, 268, 490)
+	var list = VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	var groups = [CLUB_LEAGUES, NATION_LISTS, CUPS][kind]
+	for group in groups:
+		var header = Button.new()
+		header.text = ("▼ " if group == continent else "◀ ") + group
+		header.custom_minimum_size.y = 60
+		header.add_theme_font_size_override("font_size", 20)
+		if group == continent:
+			header.add_theme_color_override("font_color", GOLD)
+		header.pressed.connect(set_continent.bind(group))
+		list.add_child(header)
+		if group != continent or kind == 1:
+			continue
+		for slug in groups[group]:
+			var row = Button.new()
+			row.text = league_name(slug)
+			row.clip_text = true
+			row.custom_minimum_size.y = 50
+			if slug == pick_slug:
+				row.add_theme_color_override("font_color", ACCENT)
+			row.pressed.connect(load_teams.bind(slug))
+			list.add_child(row)
+			league_icon(row, slug)
+	panel(page, 366, 206, 542, 514)
+	text_at(page, status, 366, 440, 542, 20)
+	var found = []
+	for i in pick_list.size():
+		if search == "" or search.to_lower() in pick_list[i]["club"].to_lower():
+			found.append(i)
+	pick_page = min(pick_page, max(0, found.size() - 1) / 9)
+	for k in range(pick_page * 9, min(found.size(), pick_page * 9 + 9)):
+		var i = found[k]
+		var x = 399 + (k % 3) * 163
+		var y = 248 + (k % 9) / 3 * 157
+		button_at(page, "", x, y, 150, 143, choose_team.bind(i), Color("0f4c5c") if i == pick_team else Color("16233a"))
+		web_picture(page, pick_list[i]["logo"], x + 40, y + 14, 70, 76)
+		text_at(page, pick_list[i]["club"], x + 4, y + 104, 142, 14)
+	button_at(page, "‹", 370, 450, 26, 50, turn_page.bind(-1))
+	button_at(page, "›", 880, 450, 26, 50, turn_page.bind(1))
+	panel(page, 958, 206, 330, 514, Color("101a2bee"))
+	if pick_team < pick_list.size():
+		var team = pick_list[pick_team]
+		web_picture(page, team["logo"], 1063, 224, 120, 130)
+		text_at(page, team["club"], 958, 372, 330, 24)
+		var big = pick_slug in ["eng.1", "esp.1", "ger.1", "ita.1", "fra.1"]
+		text_at(page, "الميزانية حسب قيمة النادي", 958, 436, 330, 17)
+		text_at(page, "مستوى المنافسة: " + ("قوي جداً" if big else "متوسط"), 958, 472, 330, 17, GOLD)
+		text_at(page, "مطلوب الإدارة: المربع الذهبي", 958, 508, 330, 17)
+		button_at(page, "درّب هذا الفريق", 975, 660, 296, 40, confirm_team, Color("14506a"), 17)
+
+func keep_fitted(page, tint):
+	if background():
+		var image = TextureRect.new()
+		image.texture = background()
+		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		image.modulate = tint
+		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		screen.add_child(image)
+		screen.move_child(image, 1)
+		image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen.resized.connect(fit_page.bind(page))
+	fit_page.call_deferred(page)
+
+func fit_page(page):
+	if not is_instance_valid(page) or not is_instance_valid(screen):
+		return
+	var view = screen.size
+	var zoom = min(view.x / 1344.0, view.y / 756.0)
+	page.scale = Vector2(zoom, zoom)
+	page.position = (view - Vector2(1344, 756) * zoom) / 2
+
+const MENTAL = ["دفاعي جداً", "دفاعي", "متوازن", "هجومي", "هجومي جداً"]
+const FC_NAMES = {
+	"m": ["العقلية", MENTAL],
+	"def": ["أسلوب الدفاع", ["متوازن", "ضغط عند اللمسة التقيلة", "ضغط بعد فقد الكرة", "ضغط مستمر", "تراجع للخلف"]],
+	"build": ["بناء الهجمة", ["متوازن", "بطيء", "كرات طويلة", "سريع"]],
+	"chance": ["صناعة الفرص", ["متوازن", "استحواذ", "تمرير مباشر", "انطلاقات للأمام"]]}
+const FC_EFFECTS = {
+	"m": [[0.7, 0.65], [0.85, 0.8], [1.0, 1.0], [1.15, 1.12], [1.3, 1.3]],
+	"def": [[1.0, 1.0], [1.02, 0.97], [1.05, 0.97], [1.12, 1.03], [0.9, 0.88]],
+	"build": [[1.0, 1.0], [0.95, 0.93], [1.04, 1.05], [1.08, 1.07]],
+	"chance": [[1.0, 1.0], [0.98, 0.95], [1.03, 1.02], [1.08, 1.07]]}
+const FC_SLIDERS = [["width", "عرض الدفاع", 10], ["depth", "عمق الدفاع", 10], ["awidth", "عرض الهجوم", 10], ["box", "لاعيبة في منطقة الجزاء", 10], ["corners", "الركنيات", 5], ["free", "الضربات الحرة", 5]]
+const PLANS = ["متوازن", "هجومي", "دفاعي", "فني وتمرير", "بدني", "راحة"]
+const LOADS = ["حمل خفيف", "حمل عادي", "حمل مكثف"]
+
+func fc():
+	if not game.has("fc"):
+		game["fc"] = {"m": 2, "def": 0, "build": 0, "chance": 0, "width": 5, "depth": 5, "awidth": 5, "box": 5, "corners": 2, "free": 2}
+	return game["fc"]
+
+func show_fc():
+	show_squad()
+
+func fc_slide(value, item, label):
+	fc()[item[0]] = int(value)
+	label.text = "%s: %d" % [item[1], value]
+	save_game()
+
+func fc_next(key):
+	fc()[key] = (int(fc()[key]) + 1) % FC_NAMES[key][1].size()
+	save_game()
+	show_fc()
+
+func fc_formation():
+	game["formation"] = (int(game.get("formation", 0)) + 1) % FORMATIONS.size()
+	save_game()
+	show_fc()
+
+func show_training():
+	setup_career()
+	clear()
+	add_title("🏋️ خطط التطوير", "دوس على لاعب تختار خطته")
+	add_grid([["⚖️", "الكل متوازن", all_plans.bind("plan", 0)], ["💪", "تغيير حمل الكل", all_plans.bind("load", -1)]])
+	var players = my_team()["players"]
+	for i in players.size():
+		var p = players[i]
+		add_button("%s | %s | %d | %s | %d%%" % [p["n"], pos_of(p), p["r"], plan_of(p)[0], p.get("xp", 0)], show_plan.bind(p))
+	add_button("رجوع", show_home, true)
+
+func cycle_plan(p, key, count, start, button, names):
+	p[key] = (int(p.get(key, start)) + 1) % count
+	button.text = names[p[key]]
+	save_game()
+
+func daily_training(p):
+	var plan = plan_of(p)
+	var load_now = int(p.get("load", 1))
+	var fitness = staff("fitness")
+	if plan[0] == "راحة" or p["out"] > 0:
+		p["fit"] = min(100, int(p["fit"]) + 3 + fitness)
+		return
+	var gain = [1.5, 3.0, 5.0][load_now] * (1.0 + fitness * 0.08)
+	gain *= 2.0 if p["age"] <= 21 else (1.4 if p["age"] <= 25 else (0.4 if p["age"] > 30 else 1.0))
+	p["fit"] = clampi(int(p["fit"]) + [1, 0, -2][load_now], 40, 100)
+	p["xp"] = p.get("xp", 0.0) + gain
+	if p["xp"] >= 100:
+		p["xp"] -= 100
+		var values = attributes(p)
+		for key in plan[1]:
+			values[key] = min(99, int(values[key]) + 1)
+		if p["r"] < potential(p):
+			p["r"] += 1
+		add_news("📈 %s اتطور في التدريب (%s)" % [p["n"], plan[0]])
+	if load_now == 2 and randf() < 0.004 * (1.0 - staff("doctor") * 0.12):
+		injure(p)
+
+
+const GROUP_POS = {"حارس": ["GK"], "دفاع": ["CB", "CB", "RB", "LB"], "وسط": ["CM", "DM", "AM", "CM", "RM", "LM"], "هجوم": ["ST", "RW", "LW", "ST", "CF", "SS"]}
+const ROLE_CODES = [["keeper", "GK"], ["centre back", "CB"], ["sweeper", "CB"], ["right back", "RB"], ["left back", "LB"], ["defensive mid", "DM"], ["attacking mid", "AM"], ["right mid", "RM"], ["left mid", "LM"], ["central mid", "CM"], ["right wing", "RW"], ["left wing", "LW"], ["second striker", "SS"], ["centre forward", "ST"]]
+const OUT_ATTR = ["سرعة", "تسديد", "تمرير", "مراوغة", "دفاع", "بدني"]
+const GK_ATTR = ["غطس", "إمساك", "توزيع", "رد فعل", "تمركز"]
+const STAFF = [["assist", "مساعد المدرب", "بيزود قوة الفريق"], ["fitness", "مدرب اللياقة", "تطور ولياقة أسرع"], ["doctor", "الطبيب", "إصابات أقل وأقصر"], ["scout", "رئيس الكشافين", "بيكشف إمكانيات اللاعيبة"]]
+
+func role_code(role):
+	var text = role.to_lower().replace("-", " ").replace("_", " ").replace("center", "centre")
+	for pair in ROLE_CODES:
+		if pair[0] in text:
+			return pair[1]
+	return ""
+
+func pos_of(p):
+	if not p.has("pos"):
+		var list = GROUP_POS.get(p["p"], ["CM"])
+		p["pos"] = list[abs(hash(p["n"])) % list.size()]
+	return p["pos"]
+
+func plans_for(p):
+	var code = pos_of(p)
+	var list = []
+	if code == "GK":
+		list = [["متوازن", GK_ATTR], ["التصديات ورد الفعل", ["غطس", "رد فعل"]], ["الكرات العالية", ["إمساك", "تمركز"]], ["حارس ليبرو (توزيع)", ["توزيع", "تمركز"]]]
+	elif code == "CB":
+		list = [["متوازن", OUT_ATTR], ["صخرة دفاع", ["دفاع", "بدني"]], ["مدافع صانع لعب", ["تمرير", "دفاع"]], ["مدافع سريع", ["سرعة", "دفاع"]]]
+	elif code in ["RB", "LB"]:
+		list = [["متوازن", OUT_ATTR], ["ظهير دفاعي", ["دفاع", "بدني"]], ["ظهير هجومي", ["سرعة", "تمرير"]], ["ظهير مقلوب", ["تمرير", "مراوغة"]]]
+	elif code in ["DM", "CM", "AM", "RM", "LM"]:
+		list = [["متوازن", OUT_ATTR], ["ارتكاز دفاعي", ["دفاع", "بدني"]], ["صندوق لصندوق", ["بدني", "تمرير", "تسديد"]], ["صانع ألعاب", ["تمرير", "مراوغة"]], ["لاعب طرف", ["سرعة", "مراوغة"]]]
+	else:
+		list = [["متوازن", OUT_ATTR], ["هداف صندوق", ["تسديد", "سرعة"]], ["مهاجم محطة", ["بدني", "تسديد"]], ["مهاجم وهمي", ["تمرير", "مراوغة"]], ["جناح مهاري", ["سرعة", "مراوغة"]]]
+	list.append(["بدني", ["بدني", "سرعة"] if code != "GK" else ["غطس", "رد فعل"]])
+	list.append(["راحة", []])
+	return list
+
+func plan_of(p):
+	var list = plans_for(p)
+	return list[clampi(int(p.get("plan", 0)), 0, list.size() - 1)]
+
+func attributes(p):
+	if not p.has("att"):
+		var code = pos_of(p)
+		var values = {}
+		for key in (GK_ATTR if code == "GK" else OUT_ATTR):
+			var extra = randi_range(-6, 4)
+			if code in ["CB", "RB", "LB", "DM"] and key == "تسديد":
+				extra -= 18
+			if code in ["ST", "CF", "SS", "RW", "LW", "AM"] and key == "دفاع":
+				extra -= 30
+			values[key] = clampi(int(p["r"]) + extra, 20, 99)
+		p["att"] = values
+	return p["att"]
+
+func potential(p):
+	if not p.has("pot"):
+		var room = 12 if p["age"] <= 19 else (8 if p["age"] <= 22 else (4 if p["age"] <= 26 else 1))
+		p["pot"] = min(95, int(p["r"]) + randi_range(room / 2, room))
+	return int(max(p["pot"], p["r"]))
+
+func add_attributes(p):
+	var values = attributes(p)
+	for key in values:
+		add_card(key, str(int(values[key])), false, ACCENT if values[key] >= 75 else GOLD)
+
+func show_plan(p):
+	clear()
+	add_title(p["n"], "%s  •  قوة %d  •  التطور %d%%" % [pos_of(p), p["r"], p.get("xp", 0)])
+	var list = plans_for(p)
+	for k in list.size():
+		var note = "  (" + "، ".join(PackedStringArray(list[k][1])) + ")" if list[k][1].size() in [1, 2, 3] else ""
+		add_button(list[k][0] + note, set_plan.bind(p, "plan", k), list[k][0] == plan_of(p)[0])
+	add_button("الحمل: " + LOADS[int(p.get("load", 1))], set_plan.bind(p, "load", (int(p.get("load", 1)) + 1) % 3))
+	add_attributes(p)
+	add_button("رجوع", show_training, true)
+
+func set_plan(p, key, value):
+	p[key] = value
+	save_game()
+	show_plan(p)
+
+func all_plans(key, value):
+	for p in my_team()["players"]:
+		p[key] = value if value >= 0 else (int(p.get(key, 1)) + 1) % 3
+	save_game()
+	show_training()
+
+func add_tactics(page):
+	panel(page, 972, 224, 336, 496)
+	var scroll = ScrollContainer.new()
+	place(page, scroll, 982, 232, 316, 480)
+	var list = VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 6)
+	scroll.add_child(list)
+	var t = fc()
+	var rows = [["التشكيل: " + FORMATIONS[int(game.get("formation", 0))][0], fc_formation]]
+	for key in ["m", "def", "build", "chance"]:
+		rows.append([FC_NAMES[key][0] + ": " + FC_NAMES[key][1][int(t[key])], fc_next.bind(key)])
+	for slot in ["1", "2"]:
+		rows.append(["💾 احفظ خطة " + slot, save_tactic.bind(slot)])
+		if slot in game.get("presets", {}):
+			rows.append(["📂 حمّل خطة " + slot, load_tactic.bind(slot)])
+	for item in rows:
+		var button = Button.new()
+		button.text = item[0]
+		button.clip_text = true
+		button.custom_minimum_size.y = 46
+		button.add_theme_font_size_override("font_size", 15)
+		button.pressed.connect(item[1])
+		list.add_child(button)
+	for item in FC_SLIDERS:
+		var label = Label.new()
+		label.text = "%s: %d" % [item[1], t[item[0]]]
+		label.add_theme_font_size_override("font_size", 15)
+		list.add_child(label)
+		var slider = HSlider.new()
+		slider.min_value = 1
+		slider.max_value = item[2]
+		slider.value = t[item[0]]
+		slider.custom_minimum_size.y = 34
+		slider.value_changed.connect(fc_slide.bind(item, label))
+		list.add_child(slider)
+
+func staff(key):
+	return int(game.get("staff", {}).get(key, 0))
+
+func show_staff():
+	clear()
+	add_title("🧑‍💼 الطاقم الفني", "الميزانية %d مليون" % game["money"])
+	for item in STAFF:
+		var level = staff(item[0])
+		add_button("%s (مستوى %d/5)\n%s%s" % [item[1], level, item[2], "  •  تطوير بـ %d" % ((level + 1) * 4) if level < 5 else ""], hire.bind(item[0]))
+	add_button("رجوع", show_home, true)
+
+func hire(key):
+	var level = staff(key)
+	if level < 5 and game["money"] >= (level + 1) * 4:
+		game["money"] -= (level + 1) * 4
+		if not game.has("staff"):
+			game["staff"] = {}
+		game["staff"][key] = level + 1
+		save_game()
+	show_staff()
+
+func set_captain(i):
+	game["captain"] = my_team()["players"][i]["n"]
+	save_game()
+	show_player(i, "بقى قائد الفريق 🅒")
+
+func player_talk(i, change):
+	var p = my_team()["players"][i]
+	var stamp = "%d-%d" % [game["season"], game["round"]]
+	if p.get("talk", "") == stamp:
+		show_player(i, "اتكلمت معاه خلاص قبل الماتش ده")
+		return
+	p["talk"] = stamp
+	var good = randf() < (0.75 if change > 0 else 0.45)
+	p["form"] = clampf(float(p.get("form", 6.5)) + (abs(change) if good else -0.3), 4.0, 10.0)
+	save_game()
+	show_player(i, "اتحمس ومستواه اتحسن" if good else "الكلام ماعجبوش")
+
+func loan(i):
+	var players = my_team()["players"]
+	if players.size() <= 16:
+		show_player(i, "القايمة صغيرة، مينفعش تعير")
+		return
+	if not game.has("loans"):
+		game["loans"] = []
+	game["loans"].append(players.pop_at(i))
+	save_game()
+	show_loans()
+
+func show_loans():
+	clear()
+	add_title("✈️ المعارين", "بيرجعوا أول الموسم الجاي وهم أحسن")
+	for p in game.get("loans", []):
+		add_card("%s | %s" % [p["n"], pos_of(p)], str(int(p["r"])))
+	if game.get("loans", []).is_empty():
+		add_label("مفيش معارين. تقدر تعير من ملف أي لاعب تحت 23 سنة")
+	add_button("رجوع", show_home, true)
+
+func show_talk(note = ""):
+	clear()
+	add_title("🗣️ كلمة قبل الماتش")
+	if note != "":
+		add_label(note, 36, ACCENT)
+	elif game.get("team_talk", "") == "%d-%d" % [game["season"], game["round"]]:
+		add_label("اتكلمت مع الفريق خلاص")
+	else:
+		add_button("عايز الفوز ومفيش غيره", team_talk.bind(12, -10))
+		add_button("العبوا براحتكم واستمتعوا", team_talk.bind(5, -2))
+		add_button("ركزوا في الدفاع الأول", team_talk.bind(4, 0))
+	add_button("رجوع", show_home, true)
+
+func team_talk(up, down):
+	game["team_talk"] = "%d-%d" % [game["season"], game["round"]]
+	var change = up if randf() < 0.65 else down
+	game["morale"] = clampi(int(game["morale"]) + change, 0, 100)
+	save_game()
+	show_talk("الفريق اتحمس 🔥" if change > 0 else "ضغطت عليهم زيادة")
+
+func show_report():
+	clear()
+	var players = my_team()["players"]
+	var age = 0.0
+	var counts = {}
+	var best = players[0]
+	for p in players:
+		age += p["age"]
+		counts[pos_of(p)] = counts.get(pos_of(p), 0) + 1
+		if p["r"] > best["r"]:
+			best = p
+	add_title("📋 تقرير الفريق", "قوة %d  •  متوسط السن %.1f" % [strength(my_team()), age / players.size()])
+	add_card("أحسن لاعب: " + best["n"], str(int(best["r"])), true, GOLD)
+	add_card("القائد", str(game.get("captain", "لسه")))
+	for code in ["GK", "CB", "RB", "LB", "DM", "CM", "AM", "RM", "LM", "RW", "LW", "ST", "CF", "SS"]:
+		var count = counts.get(code, 0)
+		add_card(code, str(count) if count > 0 else "ناقص", false, GOLD if count > 0 else Color("ff5d6c"))
+	add_button("رجوع", show_home, true)
+
+const X_PRICES = ["رخيصة", "عادية", "غالية"]
+const X_GOALS = [["أول فوز", "wins", 1, 5], ["10 انتصارات", "wins", 10, 15], ["25 انتصار", "wins", 25, 40], ["5 شباك نظيفة", "clean", 5, 10], ["50 هدف", "goals", 50, 20], ["3 انتصارات ورا بعض", "best", 3, 8], ["8 انتصارات ورا بعض", "best", 8, 30]]
+
+func x_data():
+	if not game.has("x"):
+		game["x"] = {"wins": 0, "clean": 0, "goals": 0, "streak": 0, "best": 0, "xp": 0, "log": [], "claimed": [], "used": {}, "price": 1, "debt": 0, "bonus": false, "challenge": false}
+	return game["x"]
+
+func x_once(key):
+	var stamp = "%d-%d" % [game["season"], game["round"]]
+	if key == "camp":
+		stamp = str(int(game["season"]))
+	if x_data()["used"].get(key, "") == stamp:
+		return false
+	x_data()["used"][key] = stamp
+	return true
+
+func x_pay(cost):
+	if game["money"] < cost:
+		return false
+	game["money"] -= cost
+	return true
+
+func x_morale(change):
+	game["morale"] = clampi(int(game["morale"]) + change, 0, 100)
+
+func x_after(scored, against):
+	var x = x_data()
+	var won = scored > against
+	x["goals"] += scored
+	x["clean"] += 1 if against == 0 else 0
+	x["wins"] += 1 if won else 0
+	x["streak"] = int(x["streak"]) + 1 if won else 0
+	x["best"] = max(int(x["best"]), int(x["streak"]))
+	x["xp"] += 30 if won else (12 if scored == against else 5)
+	x["log"].push_front("%s %d - %d  •  الموسم %d جولة %d" % ["✅" if won else ("➖" if scored == against else "❌"), scored, against, game["season"], int(game["round"]) + 1])
+	if x["log"].size() > 30:
+		x["log"].pop_back()
+	var ticket = int(x.get("ticket", 20))
+	game["money"] += int(ticket / 10)
+	x_morale(int((20 - ticket) / 8))
+	if x["debt"] > 0:
+		var part = min(int(x["debt"]), int(x.get("part", 3)))
+		if x_pay(part):
+			x["debt"] -= part
+	if x["challenge"]:
+		if won and scored - against >= int(x.get("margin", 2)):
+			game["money"] += int(x.get("margin", 2)) * 4
+			add_news("🎯 كسبت تحدي الإدارة")
+		x["challenge"] = false
+	if x["bonus"]:
+		var promise = int(x.get("amount", 3))
+		x_morale(promise * 3 if won else -promise)
+		if won:
+			x_pay(promise)
+		x["bonus"] = false
+
+func x_done(note):
+	save_game()
+	show_note(note)
+
+func x_retrain():
+	clear()
+	add_title("🔁 تغيير المركز", "5 مليون")
+	var players = my_team()["players"]
+	for i in players.size():
+		add_button("%s  •  %s" % [players[i]["n"], pos_of(players[i])], x_positions.bind(i))
+	add_button("رجوع", show_home, true)
+
+func x_positions(i):
+	clear()
+	add_title(my_team()["players"][i]["n"], "اختار المركز الجديد")
+	for group in GROUP_POS:
+		var seen = []
+		for code in GROUP_POS[group]:
+			if not code in seen:
+				seen.append(code)
+				add_button(code, x_move.bind(i, group, code))
+	add_button("رجوع", x_retrain, true)
+
+func x_move(i, group, code):
+	if not x_pay(5):
+		x_done("الميزانية مش كفاية")
+		return
+	var p = my_team()["players"][i]
+	p["p"] = group
+	p["pos"] = code
+	p["plan"] = 0
+	p.erase("att")
+	x_done("%s بقى %s" % [p["n"], code])
+
+func x_opponent():
+	if game["round"] >= rounds():
+		x_done("مفيش ماتش جاي")
+		return
+	clear()
+	var other = rival()
+	add_title("🕵️ " + other["club"], "قوة %d مقابل قوتك %d" % [strength(other), strength(my_team())])
+	var list = other["players"].slice(0, 11)
+	list.sort_custom(func(a, b): return a["r"] > b["r"])
+	for p in list.slice(0, 4):
+		add_card("خطر: %s (%s)" % [p["n"], pos_of(p)], str(int(p["r"])))
+	add_label("النصيحة: " + ("العب دفاعي ومرتدات" if strength(other) > strength(my_team()) else "اهجم واضغط عالي"), 32, GOLD)
+	add_button("رجوع", show_home, true)
+
+func x_stars():
+	clear()
+	add_title("🌟 نجوم الدوري")
+	var all = []
+	for t in game["teams"]:
+		for p in t["players"]:
+			all.append([p, t["club"]])
+	all.sort_custom(func(a, b): return a[0]["r"] > b[0]["r"])
+	for item in all.slice(0, 15):
+		add_card("%s (%s)\n%s" % [item[0]["n"], pos_of(item[0]), item[1]], str(int(item[0]["r"])))
+	add_button("رجوع", show_home, true)
+
+func x_values():
+	clear()
+	add_title("🏛️ قيمة الأندية")
+	var list = game["teams"].duplicate()
+	list.sort_custom(func(a, b): return squad_value(a) > squad_value(b))
+	for t in list:
+		add_card(t["club"], "%d" % squad_value(t), t == my_team(), GOLD)
+	add_button("رجوع", show_home, true)
+
+func x_awards():
+	clear()
+	add_title("🏅 تحديات المدرب")
+	var x = x_data()
+	for item in X_GOALS:
+		var done = x[item[1]] >= item[2]
+		if done and not item[0] in x["claimed"]:
+			x["claimed"].append(item[0])
+			game["money"] += item[3]
+		add_card("%s %s  (%d/%d)" % ["✅" if done else "🔒", item[0], min(x[item[1]], item[2]), item[2]], "+%d" % item[3], done, GOLD)
+	save_game()
+	add_button("رجوع", show_home, true)
+
+func x_log():
+	clear()
+	add_title("📒 سجل النتائج")
+	for line in x_data()["log"]:
+		add_card(line, "")
+	if x_data()["log"].is_empty():
+		add_label("العب ماتش الأول")
+	add_button("رجوع", show_home, true)
+
+func x_manager():
+	clear()
+	var x = x_data()
+	add_title("👔 ملف المدرب", "المستوى %d" % (1 + int(x["xp"]) / 100))
+	add_card("الانتصارات", str(int(x["wins"])))
+	add_card("الأهداف", str(int(x["goals"])))
+	add_card("شباك نظيفة", str(int(x["clean"])))
+	add_card("أطول سلسلة فوز", str(int(x["best"])))
+	add_card("ثقة الإدارة", "%d%%" % game["trust"])
+	add_button("رجوع", show_home, true)
+
+var chosen = {}
+
+func show_note(note):
+	clear()
+	add_label("✅", 110, ACCENT)
+	add_label(note, 36)
+	add_button("تمام", show_home, true)
+
+func tab_extras():
+	var items = [
+		[["🕵️", "تقرير المنافس", x_opponent], ["🗣️", "كلمة للفريق", show_talk], ["💵", "مكافأة الفوز", pick_bonus], ["🎯", "تحدي الإدارة", pick_challenge]],
+		[["🏕️", "معسكر واستشفاء", pick_camp], ["🏥", "العيادة", show_clinic], ["🤝", "ماتش ودي", pick_friendly], ["📋", "تقرير الفريق", show_report]],
+		[["🌍", "بعثة كشافين", pick_region], ["✈️", "المعارين", show_loans]],
+		[["🎟️", "سعر التذكرة", pick_ticket], ["🏦", "البنك", pick_loan]],
+		[["🌟", "نجوم الدوري", x_stars], ["🏛️", "قيمة الأندية", x_values], ["🏅", "تحديات المدرب", x_awards], ["📒", "سجل النتائج", x_log], ["👔", "ملف المدرب", x_manager], ["📈", "التحليلات", show_analysis]]]
+	add_grid(items[tab])
+
+func amount_screen(title, hint, low, high, start, action):
+	clear()
+	add_title(title, hint)
+	add_label(str(start), 90, GOLD)
+	var value_label = box.get_child(box.get_child_count() - 1)
+	var slider = HSlider.new()
+	slider.min_value = low
+	slider.max_value = high
+	slider.value = start
+	slider.custom_minimum_size.y = 80
+	slider.value_changed.connect(func(v): value_label.text = str(int(v)))
+	box.add_child(slider)
+	add_button("تأكيد", func(): action.call(int(slider.value)), true)
+	add_button("رجوع", show_home)
+
+func pick_bonus():
+	amount_screen("💵 مكافأة الفوز", "بالمليون. كل ما تزيد المعنويات تزيد", 1, 10, 3, func(v):
+		x_data()["bonus"] = true
+		x_data()["amount"] = v
+		x_done("وعدتهم بـ %d مليون لو كسبوا" % v))
+
+func pick_ticket():
+	amount_screen("🎟️ سعر التذكرة", "الغالي فلوس أكتر والرخيص معنويات أعلى", 5, 50, int(x_data().get("ticket", 20)), func(v):
+		x_data()["ticket"] = v
+		x_done("سعر التذكرة بقى %d" % v))
+
+func pick_loan():
+	if x_data()["debt"] > 0:
+		amount_screen("🏦 سداد القرض", "الباقي %d. اختار القسط كل ماتش" % x_data()["debt"], 1, 10, int(x_data().get("part", 3)), func(v):
+			x_data()["part"] = v
+			x_done("القسط بقى %d مليون" % v))
+		return
+	amount_screen("🏦 قرض جديد", "هتسدده بزيادة 20%", 5, 60, 20, func(v):
+		game["money"] += v
+		x_data()["debt"] = int(v * 1.2)
+		x_done("أخدت %d مليون" % v))
+
+func pick_challenge():
+	clear()
+	add_title("🎯 تحدي الإدارة", "اختار الصعوبة للماتش الجاي")
+	for margin in [1, 2, 3]:
+		add_button("اكسب بفرق %d  •  الجايزة %d مليون" % [margin, margin * 4], func():
+			x_data()["challenge"] = true
+			x_data()["margin"] = margin
+			x_done("التحدي اتسجل"))
+	add_button("رجوع", show_home, true)
+
+func player_checks(filter):
+	chosen = {}
+	var players = my_team()["players"]
+	for i in players.size():
+		if filter.call(i, players[i]):
+			var check = CheckButton.new()
+			check.text = "%s  •  %s  •  لياقة %d%%" % [players[i]["n"], pos_of(players[i]), players[i]["fit"]]
+			check.custom_minimum_size.y = 70
+			check.add_theme_font_size_override("font_size", 27)
+			check.toggled.connect(func(on): chosen[i] = on)
+			box.add_child(check)
+
+func picked_players():
+	var list = []
+	for i in chosen:
+		if chosen[i]:
+			list.append(my_team()["players"][i])
+	return list
+
+func pick_camp():
+	clear()
+	add_title("🏕️ معسكر واستشفاء", "اختار اللاعيبة وبعدين نوع البرنامج")
+	add_button("استشفاء: لياقة +15 (نص مليون للاعب)", run_camp.bind(0.5, 15, 0), true)
+	add_button("معسكر: لياقة +25 وتطور (مليون للاعب)", run_camp.bind(1.0, 25, 20), true)
+	player_checks(func(_i, _p): return true)
+	add_button("رجوع", show_home)
+
+func run_camp(rate, fit, xp):
+	var list = picked_players()
+	var cost = int(ceil(list.size() * rate))
+	if list.is_empty() or not x_once("camp" if xp > 0 else "recover") or not x_pay(cost):
+		show_note("اختار لاعيبة، أو البرنامج اتعمل قبل كده، أو الميزانية مش كفاية")
+		return
+	for p in list:
+		p["fit"] = min(100, int(p["fit"]) + fit)
+		p["xp"] = min(99.0, p.get("xp", 0.0) + xp)
+	x_done("%d لاعيبة خلصوا البرنامج بـ %d مليون" % [list.size(), cost])
+
+func show_clinic():
+	clear()
+	add_title("🏥 العيادة", "اختار المصاب اللي تعالجه")
+	var found = false
+	for p in my_team()["players"]:
+		if p["out"] > 0:
+			found = true
+			add_button("%s  •  باقي %d  •  علاج مكثف (6 مليون)" % [p["n"], p["out"]], func():
+				if x_pay(6):
+					p["out"] -= 1
+					save_game()
+				show_clinic())
+	if not found:
+		add_label("مفيش مصابين 👌")
+	add_button("رجوع", show_home, true)
+
+func pick_friendly():
+	clear()
+	add_title("🤝 ماتش ودي", "اختار اللي هيلعب، وبعدين الخصم")
+	player_checks(func(_i, p): return p["out"] == 0)
+	for team in game["teams"]:
+		if team != my_team():
+			add_button("ضد " + team["club"], run_friendly.bind(team))
+	add_button("رجوع", show_home, true)
+
+func run_friendly(other):
+	var list = picked_players()
+	if list.size() < 7 or not x_once("friendly"):
+		show_note("اختار 7 على الأقل، وماتش ودي واحد قبل كل جولة")
+		return
+	var level = 0.0
+	for p in list:
+		level += p["r"] / float(list.size())
+		p["fit"] = max(40, int(p["fit"]) - 6)
+		p["form"] = clampf(float(p.get("form", 6.5)) + randf_range(-0.2, 0.5), 4.0, 10.0)
+	game["money"] += 3
+	x_done("الودية خلصت %d - %d ضد %s" % [goals(1.4 * pow(level / strength(other), 4)), goals(1.3 * pow(strength(other) / level, 4)), other["club"]])
+
+func pick_region():
+	clear()
+	add_title("🌍 بعثة كشافين", "8 مليون للبعثة، وتختار اللي يعجبك")
+	for item in [["أفريقيا", 58, 76], ["أمريكا الجنوبية", 62, 78], ["أوروبا", 66, 76], ["آسيا", 56, 74]]:
+		add_button(item[0], send_scout.bind(item[1], item[2]))
+	add_button("رجوع", show_home, true)
+
+func send_scout(low, high):
+	if not x_pay(8):
+		show_note("الميزانية مش كفاية")
+		return
+	var found = []
+	for k in 4:
+		var kid = make_player(POS.pick_random(), low, high)
+		kid["age"] = randi_range(16, 19)
+		kid["con"] = 3
+		found.append(kid)
+	save_game()
+	clear()
+	add_title("الكشافين رجعوا", "دوس على اللي عايز تضمه")
+	for kid in found:
+		add_button("%s  •  %s  •  %d سنة  •  قوة %d  •  إمكانيات %d" % [kid["n"], pos_of(kid), kid["age"], kid["r"], potential(kid)], sign_kid.bind(kid))
+	add_button("ولا واحد", show_home, true)
+
+func sign_kid(kid):
+	if my_team()["players"].size() >= 30:
+		show_note("القايمة كاملة")
+		return
+	my_team()["players"].append(kid)
+	x_done(kid["n"] + " انضم للفريق")
+
+const TRAITS = ["قائد بالفطرة", "هادي ومركز", "عصبي", "طموح", "مجتهد في التمرين", "بيحب الماتشات الكبيرة"]
+
+func form_line():
+	var marks = ""
+	for line in x_data()["log"].slice(0, 5):
+		marks += line.left(1) + " "
+	return marks if marks != "" else "لسه مفيش ماتشات"
+
+func home_widgets():
+	if tab != 0 or game["trust"] <= 0:
+		return
+	add_card("آخر 5 ماتشات", form_line())
+	add_label("تقدم الموسم: %d من %d" % [game["round"], rounds()], 24, ACCENT)
+	var bar = ProgressBar.new()
+	bar.max_value = rounds()
+	bar.value = game["round"]
+	bar.show_percentage = false
+	bar.custom_minimum_size.y = 24
+	box.add_child(bar)
+	var players = my_team()["players"]
+	var hurt = players.filter(func(p): return p["out"] > 0).size()
+	var tired = players.slice(0, 11).filter(func(p): return p["fit"] < 75).size()
+	var ending = players.filter(func(p): return p.get("con", 2) <= 1).size()
+	if hurt > 0:
+		add_button("🚑 %d مصابين، افتح العيادة" % hurt, show_clinic)
+	if tired > 0:
+		add_button("😮‍💨 %d أساسيين مرهقين، افتح التشكيلة" % tired, show_squad)
+	if ending > 0:
+		add_button("📝 %d عقود بتخلص، جدّدها" % ending, show_contracts)
+	if not game.has("fmt"):
+		var list = table()
+		var at = list.find(my_team())
+		add_label("موقعك في الجدول", 28, GOLD)
+		for k in range(max(0, at - 1), min(list.size(), at + 2)):
+			add_card("%d. %s" % [k + 1, list[k]["club"]], str(int(list[k]["pts"])), k == at, GOLD)
+
+func show_analysis():
+	clear()
+	add_title("📈 تحليلات الفريق", form_line())
+	var x = x_data()
+	var mine = my_team()
+	var eleven = mine["players"].slice(0, 11)
+	var age = 0.0
+	var value = 0
+	for p in eleven:
+		age += p["age"] / 11.0
+		value += price(p)
+	var played = max(1, int(mine["played"]))
+	var list = table()
+	var expected = game["teams"].duplicate()
+	expected.sort_custom(func(a, b): return strength(a) > strength(b))
+	var facts = [["متوسط سن الأساسيين", "%.1f" % age], ["قيمة الأساسيين", "%d مليون" % value], ["نسبة الفوز", "%d%%" % (x["log"].filter(func(line): return line.begins_with("✅")).size() * 100 / max(1, x["log"].size()))], ["أهدافك في الماتش", "%.2f" % (float(mine["gf"]) / played)], ["أهداف عليك في الماتش", "%.2f" % (float(mine["ga"]) / played)], ["الفرق عن المتصدر", "%d نقطة" % (list[0]["pts"] - mine["pts"])], ["المركز المتوقع حسب القوة", str(expected.find(mine) + 1)], ["أقصى نقاط ممكنة", str(int(mine["pts"] + 3 * (rounds() - int(game["round"]))))]]
+	for fact in facts:
+		add_card(fact[0], fact[1], false, ACCENT)
+	add_button("رجوع", show_home, true)
+
+func stars_of(value):
+	return "★".repeat(clampi(int((value - 50) / 8) + 1, 1, 5))
+
+func toggle_fav(i):
+	var p = my_team()["players"][i]
+	p["fav"] = not p.get("fav", false)
+	save_game()
+	show_player(i)
+
+func pick_number(i):
+	clear()
+	add_title("اختار رقم القميص")
+	var grid = GridContainer.new()
+	grid.columns = 5
+	box.add_child(grid)
+	var taken = []
+	for p in my_team()["players"]:
+		taken.append(int(p.get("num", 0)))
+	for n in range(1, 41):
+		var button = Button.new()
+		button.text = str(n)
+		button.disabled = n in taken
+		button.custom_minimum_size = Vector2(120, 90)
+		button.pressed.connect(func():
+			my_team()["players"][i]["num"] = n
+			save_game()
+			show_player(i))
+		grid.add_child(button)
+	add_button("رجوع", show_player.bind(i), true)
+
+func compare_pick(i):
+	clear()
+	add_title("⚖️ قارن مع مين؟")
+	var players = my_team()["players"]
+	for k in players.size():
+		if k != i:
+			add_button("%s  •  %s  •  %d" % [players[k]["n"], pos_of(players[k]), players[k]["r"]], compare.bind(i, k))
+	add_button("رجوع", show_player.bind(i), true)
+
+func compare(i, k):
+	clear()
+	var a = my_team()["players"][i]
+	var b = my_team()["players"][k]
+	add_title("⚖️ المقارنة", a["n"] + "  ضد  " + b["n"])
+	var rows = [["القوة", a["r"], b["r"]], ["السن", a["age"], b["age"]], ["اللياقة", a["fit"], b["fit"]], ["القيمة", price(a), price(b)], ["الأهداف", a["g"], b["g"]], ["الإمكانيات", potential(a), potential(b)]]
+	for row in rows:
+		add_card(row[0], "%d  |  %d" % [row[1], row[2]])
+	add_button("رجوع", show_player.bind(i), true)
+
+func save_tactic(slot):
+	if not game.has("presets"):
+		game["presets"] = {}
+	game["presets"][slot] = {"fc": fc().duplicate(), "formation": game.get("formation", 0)}
+	save_game()
+	show_squad()
+
+func load_tactic(slot):
+	var saved = game.get("presets", {}).get(slot)
+	if saved:
+		game["fc"] = saved["fc"].duplicate()
+		game["formation"] = int(saved["formation"])
+		save_game()
+	show_squad()
+
+func player_row(i, p):
+	var button = Button.new()
+	button.custom_minimum_size.y = 58
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)
+	var mark = ("⭐ " if p.get("fav", false) else "") + ("🚑 " if p["out"] > 0 else "")
+	cell(row, mark + p["n"], 0, Color.WHITE, 24)
+	cell(row, pos_of(p), 100, ACCENT, 22)
+	cell(row, int(p["age"]), 80, Color.WHITE, 22)
+	cell(row, int(p["r"]), 80, GOLD, 26)
+	cell(row, "%d%%" % p["fit"], 100, Color.WHITE, 22)
+	cell(row, int(p["g"]), 80, Color.WHITE, 22)
+	cell(row, "%d م" % price(p), 110, GOLD, 22)
+	button.pressed.connect(show_player.bind(i))
+	box.add_child(button)
+
+func build_shell():
+	nav = Control.new()
+	nav.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	nav.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(nav)
+	nav.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var side = ColorRect.new()
+	side.color = Color("0b1220")
+	nav.add_child(side)
+	side.anchor_left = 1.0
+	side.anchor_right = 1.0
+	side.anchor_bottom = 1.0
+	side.offset_left = -200
+	var list = VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	side.add_child(list)
+	list.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	for item in [["🏠 الرئيسية", open_tab.bind(0)], ["✅ المهام", show_tasks], ["💬 الأجواء", show_dynamics], ["📬 البريد", show_news], ["👥 الفريق", show_players], ["📋 التكتيك", show_squad], ["🏋️ التدريب", show_training], ["🔁 الانتقالات", show_targets], ["🗓️ المباريات", nav_calendar], ["📊 الترتيب", show_table], ["🏟️ النادي", open_tab.bind(3)], ["💰 المالية", show_finance]]:
+		var button = Button.new()
+		button.text = item[0]
+		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", 22)
+		button.pressed.connect(item[1])
+		list.add_child(button)
+	var top = ColorRect.new()
+	top.color = Color("14213a")
+	nav.add_child(top)
+	top.anchor_right = 1.0
+	top.offset_right = -200
+	top.offset_bottom = 72
+	top_info = Label.new()
+	top_info.clip_text = true
+	top_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	top_info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	top_info.add_theme_font_size_override("font_size", 25)
+	top.add_child(top_info)
+	top_info.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	top_info.offset_left = 240
+	go_button = Button.new()
+	go_button.position = Vector2(12, 8)
+	go_button.size = Vector2(220, 56)
+	go_button.add_theme_font_size_override("font_size", 24)
+	skin(go_button, Color("12b886"))
+	go_button.pressed.connect(go_next)
+	top.add_child(go_button)
+	nav.visible = false
+
+func update_shell():
+	if nav == null:
+		return
+	nav.visible = not busy and not game.is_empty() and game.get("trust", 60) > 0
+	# the page is right-to-left, so offset_left leaves room on the right
+	page_scroll.offset_left = 215 if nav.visible else 30
+	page_scroll.offset_top = 84 if nav.visible else 30
+	if not nav.visible:
+		return
+	top_info.text = "%s  |  %s  |  %d مليون" % [my_team()["club"], date_text(today()), game["money"]]
+	if game.has("fmt"):
+		go_button.text = "البطولة ›"
+	elif game.has("decision"):
+		go_button.text = "📬 رد الأول"
+	elif int(game["round"]) >= rounds():
+		go_button.text = "نهاية الموسم ›"
+	elif today() < match_day(int(game["round"])):
+		go_button.text = "استمرار ›"
+	else:
+		go_button.text = "⚽ العب الماتش"
+
+func go_next():
+	if game.has("decision"):
+		show_decision()
+	elif game.has("fmt"):
+		show_cup()
+	elif int(game["round"]) >= rounds():
+		open_tab(0)
+	elif today() < match_day(int(game["round"])):
+		advance()
+		update_shell()
+	else:
+		show_preview()
+
+func nav_calendar():
+	if game.has("fmt"):
+		show_cup()
+	else:
+		show_calendar()
+
+# season objectives: progress is counted from the start of each season
+func season_base():
+	var base = game.get("base", {})
+	if int(base.get("season", 0)) == int(game["season"]) and base.get("club", "") == my_team()["club"]:
+		return
+	var x = x_data()
+	game["base"] = {"season": game["season"], "club": my_team()["club"], "wins": x["wins"], "clean": x["clean"], "goals": x["goals"], "done": []}
+
+func show_tasks():
+	setup_career()
+	clear()
+	add_title("✅ المهام", "أهداف الإدارة للموسم ده")
+	if not game.has("fmt"):
+		add_card("خلّص الدوري في أول %d" % objective(), "مركزك %d" % (table().find(my_team()) + 1))
+	var base = game["base"]
+	for task in [["اكسب 10 ماتشات", "wins", 10, 10], ["حافظ على شباكك في 5 ماتشات", "clean", 5, 8], ["سجل 30 هدف", "goals", 30, 8]]:
+		var now = int(x_data()[task[1]] - base[task[1]])
+		var title = "%s  (%d/%d)  •  المكافأة %d مليون" % [task[0], min(now, task[2]), task[2], task[3]]
+		if task[1] in base["done"]:
+			add_card(title, "✅", true)
+		elif now >= task[2]:
+			add_button("🎁 استلم: " + title, claim_task.bind(task[1], task[3]), true)
+		else:
+			add_card(title, "⏳")
+	if game.has("decision"):
+		add_button("📬 عندك قرار مستني", show_decision, true)
+	add_button("رجوع", show_home)
+
+func claim_task(key, reward):
+	if not key in game["base"]["done"]:
+		game["base"]["done"].append(key)
+		game["money"] += reward
+		save_game()
+	show_tasks()
+
+# inbox decisions that must be answered before the game continues
+func make_decision():
+	if game.has("decision") or randf() > 0.5:
+		return
+	var players = my_team()["players"]
+	var who = players[randi_range(11, players.size() - 1)]["n"] if players.size() > 11 else players[0]["n"]
+	game["decision"] = {"kind": randi_range(0, 2), "who": who}
+
+func show_decision():
+	if not game.has("decision"):
+		show_home()
+		return
+	clear()
+	var d = game["decision"]
+	var kind_now = int(d["kind"])
+	add_title(["😠 لاعب عايز يلعب", "🎤 سؤال من الصحافة", "💵 طلب من اللاعيبة"][kind_now])
+	add_label(["%s بيقول إنه مش بياخد فرصته." % d["who"], "الصحفيين بيسألوا: تقدر تنافس الموسم ده؟", "اللاعيبة طالبين مكافأة 3 مليون."][kind_now])
+	var choices = [["أوعده بفرصة قريب", "قوله يتعب في التمرين"], ["أيوه، وهنكسب", "خلينا ماتش بماتش"], ["وافق (3 مليون)", "ارفض"]][kind_now]
+	for k in 2:
+		add_button(choices[k], decide.bind(k), k == 0)
+	add_button("رجوع", show_home)
+
+func decide(choice):
+	if not game.has("decision"):
+		show_home()
+		return
+	var kind_now = int(game["decision"]["kind"])
+	var morale = [[3, -3], [6, 1], [8, -5]][kind_now][choice]
+	var trust = [[0, 2], [-2, 3], [-1, 1]][kind_now][choice]
+	if kind_now == 2 and choice == 0:
+		if game["money"] < 3:
+			show_note("الميزانية مش كفاية، اختار رفض")
+			return
+		game["money"] -= 3
+	game["morale"] = clampi(int(game["morale"]) + morale, 0, 100)
+	game["trust"] = clampi(int(game["trust"]) + trust, 0, 100)
+	game.erase("decision")
+	save_game()
+	show_note("ردك وصل. المعنويات %+d والثقة %+d" % [morale, trust])
+
+func show_preview():
+	if game.has("decision"):
+		show_decision()
+		return
+	fix_injured()
+	clear()
+	var mine = my_team()
+	var other = rival()
+	add_title("🏟️ يوم الماتش", "الجولة %d من %d" % [game["round"] + 1, rounds()])
+	add_versus(mine, other)
+	var stronger = strength(other) > strength(mine)
+	add_card("نصيحة المساعد", "دافع وارتد" if stronger else "اهجم", true)
+	var danger = other["players"].slice(0, 11)
+	danger.sort_custom(func(a, b): return a["r"] > b["r"])
+	for p in danger.slice(0, 3):
+		add_card("⚠️ خلي بالك من %s (%s)" % [p["n"], pos_of(p)], str(int(p["r"])))
+	section("تشكيلتك الأساسية")
+	for i in 11:
+		player_row(i, mine["players"][i])
+	add_button("⚽ ابدأ الماتش", play, true)
+	add_button("📋 عدّل التكتيك", show_squad)
+	add_button("🗣️ كلمة للفريق", show_talk)
+	add_button("رجوع", show_home)
+
+# the board reviews the last four league matches
+func board_review():
+	var played = int(game["round"]) + 1
+	if played % 4 != 0:
+		return
+	var wins = game.get("form", []).slice(-4).count("✅")
+	var change = [-8, -4, 2, 5, 8][clampi(wins, 0, 4)]
+	var grade = ["ضعيف جداً", "ضعيف", "مقبول", "جيد جداً", "ممتاز"][clampi(wins, 0, 4)]
+	game["trust"] = clampi(int(game["trust"]) + change, 0, 100)
+	add_news("🏢 الإدارة: تقييم آخر 4 ماتشات %s، الثقة %+d" % [grade, change])
+
+func show_dynamics():
+	setup_career()
+	clear()
+	add_title("💬 أجواء الفريق", "المعنويات %d%%" % game["morale"])
+	var players = my_team()["players"]
+	for i in players.size():
+		var p = players[i]
+		var form = float(p.get("form", 6.5))
+		var mood = "مبسوط 😄" if form >= 7 else ("عادي 🙂" if form >= 6 else "متضايق 😒")
+		if int(p.get("sat", 0)) >= 4:
+			mood = "زعلان من الدكة 😠"
+		add_button("%s  •  %s  •  فورمة %.1f" % [p["n"], mood, form], show_player.bind(i))
+	add_button("رجوع", show_home, true)

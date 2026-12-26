@@ -378,6 +378,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (activeMatch != null && (activeMatch.phase == MatchPhase.FIRST_HALF || activeMatch.phase == MatchPhase.SECOND_HALF || activeMatch.phase == MatchPhase.HALFTIME)) {
             return
         }
+        if (screen == AppScreen.INBOX) {
+            val game = _uiState.value.game
+            val newestUnread = game?.inbox?.firstOrNull { !it.isRead } ?: game?.inbox?.firstOrNull()
+            _uiState.update {
+                it.copy(
+                    currentScreen = screen,
+                    pickedPlayerIndex = -1,
+                    playerNote = "",
+                    inboxFilter = if (game?.pendingActionInboxCount ?: 0 > 0) InboxFilter.URGENT else InboxFilter.ALL,
+                    selectedInboxId = newestUnread?.id ?: it.selectedInboxId,
+                )
+            }
+            return
+        }
         _uiState.update { it.copy(currentScreen = screen, pickedPlayerIndex = -1, playerNote = "") }
     }
 

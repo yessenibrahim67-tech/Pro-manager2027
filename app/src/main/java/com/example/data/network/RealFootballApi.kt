@@ -1,5 +1,6 @@
 package com.example.data.network
 
+import com.example.data.engine.AfricanLeaguesData
 import com.example.data.engine.GameConstants
 import com.example.data.engine.GameEngine
 import com.example.data.engine.RemoteTeamEntry
@@ -117,7 +118,32 @@ class RealFootballApi {
             }
         }
 
-        if (espnResults.size >= tmResults.size) espnResults else tmResults
+        val bestRemote = if (espnResults.size >= tmResults.size) espnResults else tmResults
+        if (bestRemote.size < 2 && AfricanLeaguesData.hasFallback(slug)) {
+            AfricanLeaguesData.getTeams(slug)
+        } else {
+            bestRemote
+        }
+    }
+
+    private fun extractBestPortraitUrl(p: JSONObject): String {
+        val candidates = listOf(
+            p.optString("portraitUrl", ""),
+            p.optString("image", ""),
+            p.optString("photoUrl", ""),
+            p.optString("picture", ""),
+            p.optJSONObject("images")?.optString("portrait", "").orEmpty(),
+        )
+        return candidates.firstOrNull { raw ->
+            val u = raw.trim()
+            val low = u.lowercase()
+            (u.startsWith("http://") || u.startsWith("https://")) &&
+                !low.contains("default.") &&
+                !low.contains("keine") &&
+                !low.contains("platzhalter") &&
+                !low.contains("silhouette") &&
+                !low.endsWith(".svg")
+        }.orEmpty().trim()
     }
 
     private suspend fun fetchRosterRaw(slug: String, teamId: String): List<JSONObject> {
@@ -161,7 +187,7 @@ class RealFootballApi {
                     put("positionLetter", letter)
                     put("age", life.optInt("age", 25))
                     put("birthDate", life.optString("dateOfBirth", ""))
-                    put("photoUrl", p.optString("portraitUrl", ""))
+                    put("photoUrl", extractBestPortraitUrl(p))
                     put("valueMillions", marketVal / 1_000_000.0)
                     put("nationality", nationName.ifBlank { "دولي" })
                     put("shirtNumber", info.optString("shirtNumber").toIntOrNull() ?: 0)
@@ -270,15 +296,49 @@ class RealFootballApi {
 
         pool.sortByDescending { it.rating }
         val squad = mutableListOf<Player>()
-        for (pos in GameConstants.DEFAULT_POSITIONS) {
+        for (pos in GameConstants.DEFAULT_POSITIONS.take(11)) {
             val pickIdx = pool.indexOfFirst { it.group == pos }.takeIf { it >= 0 } ?: 0
             if (pool.isNotEmpty()) {
                 squad.add(pool.removeAt(pickIdx))
             }
         }
-        // Keep up to 26 real players (11 starters + 15 depth) for full FM authenticity across Europe & Africa
-        squad.addAll(pool.take(15))
+        // Keep full real roster depth (up to 40 players — starters, bench, rotation & real U21s)
+        squad.addAll(pool.take(29))
         return squad
+    }
+
+    private fun padSquadToRealisticDepth(
+        existing: List<Player>,
+        baseRating: Int,
+        slug: String,
+        seedHash: Int,
+    ): List<Player> {
+        if (existing.size >= 28) return existing
+        val rng = Random(abs(seedHash))
+        val out = existing.toMutableList()
+        val usedNames = out.map { it.name }.toMutableSet()
+        val usedNums = out.map { it.shirtNumber }.toMutableSet()
+        val neededGroups = GameConstants.DEFAULT_POSITIONS.drop(out.size.coerceAtMost(GameConstants.DEFAULT_POSITIONS.size))
+        var nextNum = 20
+        for (grp in neededGroups) {
+            while (nextNum in usedNums && nextNum < 99) nextNum++
+            usedNums.add(nextNum)
+            val low = (baseRating - 12).coerceAtLeast(50)
+            val high = (baseRating - 2).coerceAtLeast(low + 2)
+            val p = GameEngine.makePlayer(
+                group = grp,
+                low = low,
+                high = high,
+                shirtNumber = nextNum,
+                random = rng,
+                leagueSlug = slug,
+                usedNames = usedNames,
+            )
+            usedNames.add(p.name)
+            out.add(p)
+            if (out.size >= 28) break
+        }
+        return out
     }
 
     suspend fun startRealCareer(
@@ -311,9 +371,15 @@ class RealFootballApi {
             val jobs = (batchStart until batchEnd).map { idx ->
                 async(Dispatchers.IO) {
                     val entry = ordered[idx]
-                    val raw = fetchRosterRaw(slug, entry.id)
-                    val built = buildSquad(raw, WorldCatalog.clubBaseRating(entry.club, baseRating), "$slug-${entry.id}")
-                    squads[idx] = built
+                    val clubBase = AfricanLeaguesData.getClubRating(slug, entry.club)
+                        ?: WorldCatalog.clubBaseRating(entry.club, baseRating)
+                    if (entry.id.startsWith("af:")) {
+                        squads[idx] = AfricanLeaguesData.buildFallbackSquad(slug, entry.id, entry.club, clubBase)
+                    } else {
+                        val raw = fetchRosterRaw(slug, entry.id)
+                        val built = buildSquad(raw, clubBase, "$slug-${entry.id}")
+                        squads[idx] = built
+                    }
                 }
             }
             jobs.awaitAll()
@@ -326,19 +392,39 @@ class RealFootballApi {
         for (idx in ordered.indices) {
             val entry = ordered[idx]
             var squad = squads[idx].orEmpty()
+            val clubBase = AfricanLeaguesData.getClubRating(slug, entry.club)
+                ?: WorldCatalog.clubBaseRating(entry.club, baseRating)
             if (squad.size < 11) {
-                val rng = Random(abs(entry.club.hashCode()))
-                squad = GameConstants.DEFAULT_POSITIONS.mapIndexed { pIdx, pos ->
-                    GameEngine.makePlayer(pos, baseRating - 6, baseRating + 5, shirtNumber = pIdx + 1, random = rng)
-                        .copy(nationality = "دولي")
+                squad = if (AfricanLeaguesData.hasFallback(slug)) {
+                    AfricanLeaguesData.buildFallbackSquad(slug, entry.id, entry.club, clubBase)
+                } else {
+                    val rng = Random(abs(entry.club.hashCode()))
+                    val used = mutableSetOf<String>()
+                    GameConstants.DEFAULT_POSITIONS.mapIndexed { pIdx, pos ->
+                        val pl = GameEngine.makePlayer(
+                            group = pos,
+                            low = (clubBase - 8).coerceAtLeast(50),
+                            high = (clubBase + 5).coerceAtMost(90),
+                            shirtNumber = pIdx + 1,
+                            random = rng,
+                            leagueSlug = slug,
+                            usedNames = used,
+                        )
+                        used.add(pl.name)
+                        pl
+                    }
                 }
-                if (idx > 0) missingClubs.add(entry.club)
+                if (idx > 0 && !entry.id.startsWith("af:")) missingClubs.add(entry.club)
+            } else {
+                squad = padSquadToRealisticDepth(squad, clubBase, slug, entry.club.hashCode())
             }
+            val colorHex = AfricanLeaguesData.getClubColor(slug, entry.club)
+                ?: GameConstants.CLUB_COLORS[idx % GameConstants.CLUB_COLORS.size]
             teams.add(
                 Team(
                     id = idx,
                     club = entry.club,
-                    colorHex = GameConstants.CLUB_COLORS[idx % GameConstants.CLUB_COLORS.size],
+                    colorHex = colorHex,
                     players = squad,
                     logoUrl = entry.logoUrl,
                 )

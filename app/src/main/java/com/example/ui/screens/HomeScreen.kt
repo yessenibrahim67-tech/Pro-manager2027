@@ -185,54 +185,6 @@ fun HomeScreen(
             }
         }
 
-        // Quick Main Actions: درب نادي جديد + تحميل النادي (9 مساحات) + النادي والمهام
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Button(
-                onClick = onNewCareer,
-                colors = ButtonDefaults.buttonColors(containerColor = PitchEmeraldDeep, contentColor = Color.White),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("home_new_club_button"),
-            ) {
-                Icon(Icons.Default.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("درب نادي جديد", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            }
-            OutlinedButton(
-                onClick = onOpenLoadSlots,
-                border = androidx.compose.foundation.BorderStroke(1.dp, ChampionGold.copy(alpha = 0.8f)),
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = CardSurface.copy(alpha = 0.9f), contentColor = ChampionGold),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("home_load_club_button"),
-            ) {
-                Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("تحميل النادي ($slotsCount/9)", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            }
-            OutlinedButton(
-                onClick = onOpenClubHub,
-                border = androidx.compose.foundation.BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.7f)),
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = CardSurface.copy(alpha = 0.9f), contentColor = BroadcastCyan),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("home_club_hub_button"),
-            ) {
-                Icon(Icons.Default.AccountBalance, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("النادي والمهام", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            }
-        }
-
         // Main Dashboard Grid: 2 Columns in Landscape
         Row(
             modifier = Modifier.fillMaxWidth(),

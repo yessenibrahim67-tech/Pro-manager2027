@@ -145,26 +145,71 @@ fun InboxScreen(
             }
         }
 
-        // Filter row
+        // Filter row with live counts per category
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(InboxFilter.entries) { f ->
                 val active = f == filter
+                val matching = remember(game.inbox, f) {
+                    when (f) {
+                        InboxFilter.ALL -> game.inbox
+                        InboxFilter.URGENT -> game.inbox.filter { it.isUrgent || (it.requiresAction && it.resolvedLabel.isEmpty()) }
+                        InboxFilter.BOARD -> game.inbox.filter { it.category == InboxCategory.BOARD }
+                        InboxFilter.SQUAD -> game.inbox.filter { it.category == InboxCategory.SQUAD || it.category == InboxCategory.MEDICAL }
+                        InboxFilter.MATCH -> game.inbox.filter { it.category == InboxCategory.MATCH }
+                    }
+                }
+                val unreadInTab = matching.count { !it.isRead }
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = if (active) PitchEmeraldDark else CardSurface,
-                    border = BorderStroke(1.dp, if (active) PitchEmerald else CardStroke),
+                    border = BorderStroke(
+                        1.dp,
+                        when {
+                            active -> PitchEmerald
+                            unreadInTab > 0 && f == InboxFilter.URGENT -> AlertCrimson.copy(alpha = 0.7f)
+                            unreadInTab > 0 -> PitchEmerald.copy(alpha = 0.45f)
+                            else -> CardStroke
+                        }
+                    ),
                     modifier = Modifier
                         .height(48.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { onSelectFilter(f) }
                         .testTag("inbox_filter_${f.name}"),
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    ) {
                         Text(
                             text = f.label,
                             style = MaterialTheme.typography.labelMedium,
                             color = if (active) PitchEmerald else TextSecondary,
                         )
+                        if (matching.isNotEmpty()) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(
+                                        when {
+                                            unreadInTab > 0 && f == InboxFilter.URGENT -> AlertCrimson
+                                            unreadInTab > 0 -> PitchEmerald
+                                            else -> VoidNavy.copy(alpha = 0.85f)
+                                        }
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = "${matching.size}",
+                                    fontFamily = ReadexProFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp,
+                                    color = if (unreadInTab > 0 && f != InboxFilter.URGENT) VoidNavy else if (unreadInTab > 0) Color.White else TextSecondary,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -185,10 +230,25 @@ fun InboxScreen(
             ) {
                 if (filtered.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             Icon(Icons.Default.Email, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(40.dp))
-                            Spacer(modifier = Modifier.height(6.dp))
                             Text("مفيش رسايل في القسم ده", color = TextSecondary)
+                            if (game.inbox.isNotEmpty() && filter != InboxFilter.ALL) {
+                                Button(
+                                    onClick = { onSelectFilter(InboxFilter.ALL) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = PitchEmeraldDeep,
+                                        contentColor = Color.White,
+                                    ),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.height(48.dp).testTag("inbox_show_all_button"),
+                                ) {
+                                    Text("عرض كل الرسايل (${game.inbox.size})", style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
                         }
                     }
                 } else {

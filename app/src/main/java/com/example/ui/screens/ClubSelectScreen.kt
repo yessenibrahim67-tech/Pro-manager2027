@@ -139,47 +139,143 @@ fun ClubSelectScreen(
                 .padding(horizontal = 18.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Header with brand + mode tabs + resume button
-            Row(
+            // Clean 2-Row Header: Row 1 (Brand + Main Actions), Row 2 (4 Segmented Mode Tabs)
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(PitchEmerald.copy(alpha = 0.16f))
-                            .border(1.dp, PitchEmerald.copy(alpha = 0.6f), RoundedCornerShape(12.dp)),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.SportsSoccer,
-                            contentDescription = "شعار مدرب 26",
-                            tint = PitchEmerald,
-                            modifier = Modifier.size(24.dp),
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(PitchEmerald.copy(alpha = 0.16f))
+                                .border(1.dp, PitchEmerald.copy(alpha = 0.6f), RoundedCornerShape(12.dp)),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SportsSoccer,
+                                contentDescription = "شعار مدرب 26",
+                                tint = PitchEmerald,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "مدرب 26",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = TextPrimary,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = "أندية ومنتخبات وبطولات حول العالم",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PitchEmerald,
+                                maxLines = 1,
+                            )
+                        }
                     }
-                    Column {
-                        Text(
-                            text = "مدرب 26",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = TextPrimary,
-                        )
-                        Text(
-                            text = "111 دوري وبطولة ومنتخب حول العالم",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PitchEmerald,
-                        )
+
+                    // Clean Main Menu Actions
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Button(
+                            onClick = onStartNewClubClick,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PitchEmeraldDeep,
+                                contentColor = Color.White,
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("main_new_club_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AddCircleOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (pendingSlotIndex != null) "نادي جديد (مساحة ${pendingSlotIndex + 1})" else "درب نادي جديد",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onOpenLoadSlots,
+                            border = BorderStroke(1.dp, ChampionGold.copy(alpha = 0.85f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MidnightPitch.copy(alpha = 0.9f),
+                                contentColor = ChampionGold,
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("main_load_club_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FolderOpen,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "تحميل النادي ($savedSlotsCount/$maxSlots)",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                            )
+                        }
+
+                        if (savedGame != null) {
+                            OutlinedButton(
+                                onClick = onResumeSaved,
+                                border = BorderStroke(1.dp, PitchEmerald),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MidnightPitch.copy(alpha = 0.9f),
+                                    contentColor = PitchEmerald,
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("resume_career_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "متابعة ${savedGame.myTeam.club.take(12)}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 }
 
-                // 4 FM Mode Tabs
+                // Row 2: 4 Equal-width Segmented Mode Tabs
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MidnightPitch.copy(alpha = 0.78f))
+                        .border(1.dp, CardStroke.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                        .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -189,6 +285,7 @@ fun ClubSelectScreen(
                         selected = pickerMode == 0,
                         onClick = { onSelectMode(0) },
                         testTag = "mode_tab_clubs",
+                        modifier = Modifier.weight(1f),
                     )
                     ModeTabPill(
                         label = "المنتخبات",
@@ -196,6 +293,7 @@ fun ClubSelectScreen(
                         selected = pickerMode == 1,
                         onClick = { onSelectMode(1) },
                         testTag = "mode_tab_nations",
+                        modifier = Modifier.weight(1f),
                     )
                     ModeTabPill(
                         label = "البطولات",
@@ -203,6 +301,7 @@ fun ClubSelectScreen(
                         selected = pickerMode == 2,
                         onClick = { onSelectMode(2) },
                         testTag = "mode_tab_cups",
+                        modifier = Modifier.weight(1f),
                     )
                     ModeTabPill(
                         label = "دوري سريع",
@@ -210,89 +309,8 @@ fun ClubSelectScreen(
                         selected = pickerMode == 3,
                         onClick = { onSelectMode(3) },
                         testTag = "mode_tab_quick",
+                        modifier = Modifier.weight(1f),
                     )
-                }
-
-                // Main Menu Actions: درب نادي جديد + تحميل النادي (9 slots)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Button(
-                        onClick = onStartNewClubClick,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = PitchEmeraldDeep,
-                            contentColor = Color.White,
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("main_new_club_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AddCircleOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (pendingSlotIndex != null) "نادي جديد (م${pendingSlotIndex + 1})" else "درب نادي جديد",
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = onOpenLoadSlots,
-                        border = BorderStroke(1.dp, ChampionGold.copy(alpha = 0.85f)),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = MidnightPitch.copy(alpha = 0.88f),
-                            contentColor = ChampionGold,
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("main_load_club_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.FolderOpen,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "تحميل النادي ($savedSlotsCount/$maxSlots)",
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                        )
-                    }
-
-                    if (savedGame != null) {
-                        OutlinedButton(
-                            onClick = onResumeSaved,
-                            border = BorderStroke(1.dp, PitchEmerald),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = MidnightPitch.copy(alpha = 0.85f),
-                                contentColor = PitchEmerald,
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("resume_career_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "متابعة ${savedGame.myTeam.club.take(10)}",
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                            )
-                        }
-                    }
                 }
             }
 
@@ -394,20 +412,21 @@ private fun ModeTabPill(
     selected: Boolean,
     onClick: () -> Unit,
     testTag: String,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) PitchEmeraldDeep else MidnightPitch.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, if (selected) PitchEmerald else CardStroke),
-        modifier = Modifier
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) PitchEmeraldDeep else Color.Transparent,
+        border = BorderStroke(if (selected) 1.dp else 0.dp, if (selected) PitchEmerald else Color.Transparent),
+        modifier = modifier
             .height(48.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .testTag(testTag),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             modifier = Modifier.padding(horizontal = 12.dp),
         ) {
             Icon(

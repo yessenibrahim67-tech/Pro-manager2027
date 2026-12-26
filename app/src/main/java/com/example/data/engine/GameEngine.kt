@@ -43,15 +43,33 @@ object GameEngine {
         low: Int,
         high: Int,
         shirtNumber: Int = 0,
-        random: Random = Random.Default
+        random: Random = Random.Default,
+        leagueSlug: String = "egy.1",
+        usedNames: Set<String> = emptySet(),
+        forcedPosCode: String = "",
     ): Player {
-        val name = "${GameConstants.FIRST_NAMES.random(random)} ${GameConstants.FAMILY_NAMES.random(random)}"
-        val seed = abs(name.hashCode())
+        val (name, nation) = RealisticNames.generateNameAndNation(leagueSlug, usedNames, random)
         val posChoices = GameConstants.GROUP_POS[group] ?: listOf("CM")
-        val posCode = posChoices[seed % posChoices.size]
-        val trait = GameConstants.TRAITS[seed % GameConstants.TRAITS.size]
+        val posCode = forcedPosCode.ifBlank { posChoices[random.nextInt(posChoices.size)] }
+        val trait = GameConstants.TRAITS[random.nextInt(GameConstants.TRAITS.size)]
         val rating = random.nextInt(low, high + 1)
         val age = random.nextInt(18, 34)
+        val heightCm = when (group) {
+            "حارس" -> random.nextInt(184, 200)
+            "دفاع" -> random.nextInt(175, 194)
+            "هجوم" -> random.nextInt(170, 190)
+            else -> random.nextInt(168, 187)
+        }
+        val weightKg = (heightCm - 105 + random.nextInt(-5, 6)).coerceIn(60, 96)
+        val foot = when (random.nextInt(10)) {
+            0, 1 -> "شمال"
+            2 -> "الاتنين"
+            else -> "يمين"
+        }
+        val valueMillions = (((rating - 44).coerceAtLeast(1).toDouble().pow(2.0) / 14.0) *
+            if (age <= 22) 1.35 else if (age <= 27) 1.15 else 0.72)
+            .let { (it * 10.0).roundToInt() / 10.0 }
+            .coerceAtLeast(0.2)
         return Player(
             id = UUID.randomUUID().toString(),
             name = name,
@@ -65,21 +83,28 @@ object GameEngine {
             contractYears = random.nextInt(1, 5),
             form = 6.5f,
             shirtNumber = shirtNumber,
-            preferredFoot = if (seed % 4 == 0) "شمال" else "يمين",
-            heightCm = 170 + seed % 26,
-            weightKg = 64 + seed % 24,
+            preferredFoot = foot,
+            heightCm = heightCm,
+            weightKg = weightKg,
             trait = trait,
-            nationality = "مصر",
-            potential = WorldCatalog.generatePotential(rating, age, name),
-            attributes = WorldCatalog.generateAttributes(posCode, rating, name),
+            nationality = nation,
+            marketValueMillions = valueMillions,
+            potential = WorldCatalog.generatePotential(rating, age, "$name-$rating-$age"),
+            attributes = WorldCatalog.generateAttributes(posCode, rating, "$name-$posCode"),
         )
     }
 
     fun newGame(clubIndex: Int, random: Random = Random.Default): GameState {
         val safeClubIndex = clubIndex.coerceIn(GameConstants.CLUBS.indices)
         val teams = GameConstants.CLUBS.mapIndexed { idx, clubName ->
+            val used = mutableSetOf<String>()
             val players = GameConstants.DEFAULT_POSITIONS.mapIndexed { pIdx, pos ->
-                makePlayer(pos, 55, 82, shirtNumber = pIdx + 1, random = random)
+                // Give starting XI slightly higher rating than deep reserves for realism
+                val low = if (pIdx < 11) 66 else if (pIdx < 20) 60 else 55
+                val high = if (pIdx < 11) 83 else if (pIdx < 20) 75 else 68
+                val pl = makePlayer(pos, low, high, shirtNumber = pIdx + 1, random = random, leagueSlug = "egy.1", usedNames = used)
+                used.add(pl.name)
+                pl
             }
             Team(
                 id = idx,
@@ -99,6 +124,7 @@ object GameEngine {
             stadiumLevel = 1,
             formationIndex = 0,
             tactics = TacticsConfig(),
+            leagueSlug = "egy.1",
             news = listOf("الإدارة بترحب بيك. هدفك من الإدارة ظاهر في الصفحة الرئيسية."),
         )
         return ClubManagementEngine.ensureInitial(
@@ -999,10 +1025,18 @@ object GameEngine {
             else yp.copy(player = yp.player.copy(age = nextAge, fitness = 100, outMatches = 0))
         }
         val nextSeasonNum = state.season + 1
-        val intakeCount = (4 + state.academyLevel).coerceAtMost(7)
-        val freshIntake = generateYouthIntakeBatch(nextSeasonNum, state.academyLevel, intakeCount, random)
+        val intakeCount = (6 + state.academyLevel).coerceAtMost(10)
+        val used = (state.myTeam.players.map { it.name } + agedYouth.map { it.player.name }).toMutableSet()
+        val freshIntake = generateYouthIntakeBatch(
+            season = nextSeasonNum,
+            academyLevel = state.academyLevel,
+            count = intakeCount,
+            leagueSlug = state.leagueSlug,
+            usedNames = used,
+            random = random,
+        )
         val topGem = freshIntake.maxByOrNull { it.player.potential }
-        val updatedYouthSquad = (freshIntake + agedYouth).take(18)
+        val updatedYouthSquad = (freshIntake + agedYouth).take(22)
         newNews.add(0, "🌱 انضمت دفعة ناشئين جديدة (${freshIntake.size} لاعبين) للأكاديمية!")
 
         val seasonInbox = listOf(
@@ -1469,31 +1503,49 @@ object GameEngine {
 
     private fun generateYouthProspect(
         group: String,
+        forcedPosCode: String,
         season: Int,
         academyLevel: Int,
+        leagueSlug: String,
+        usedNames: MutableSet<String>,
         random: Random = Random.Default,
     ): YouthPlayer {
-        val baseLow = 50 + (academyLevel - 1) * 2
-        val baseHigh = 61 + (academyLevel - 1) * 3
+        val baseLow = 52 + (academyLevel - 1) * 2
+        val baseHigh = 64 + (academyLevel - 1) * 3
         val age = random.nextInt(15, 19)
-        val raw = makePlayer(group, baseLow, baseHigh, shirtNumber = 0, random = random)
-        val potFloor = (raw.rating + 10 + academyLevel * 2).coerceAtMost(92)
-        val potCeil = (raw.rating + 19 + academyLevel * 3).coerceAtMost(95)
-        val isWonderkid = random.nextDouble() < (0.10 + academyLevel * 0.05)
-        val potential = if (isWonderkid) random.nextInt(max(84, potFloor), 95) else random.nextInt(potFloor, max(potFloor + 1, potCeil))
+        val raw = makePlayer(
+            group = group,
+            low = baseLow,
+            high = baseHigh,
+            shirtNumber = 0,
+            random = random,
+            leagueSlug = leagueSlug,
+            usedNames = usedNames,
+            forcedPosCode = forcedPosCode,
+        )
+        usedNames.add(raw.name)
+        val potFloor = (raw.rating + 11 + academyLevel * 2).coerceAtMost(90)
+        val potCeil = (raw.rating + 21 + academyLevel * 3).coerceAtMost(95)
+        val isWonderkid = random.nextDouble() < (0.14 + academyLevel * 0.05)
+        val potential = if (isWonderkid) random.nextInt(max(85, potFloor), 95) else random.nextInt(potFloor, max(potFloor + 1, potCeil))
+        val valueM = (((raw.rating - 40).coerceAtLeast(1).toDouble().pow(1.6) / 14.0) * if (isWonderkid) 1.9 else 1.1)
+            .let { (it * 10.0).roundToInt() / 10.0 }
+            .coerceIn(0.3, 18.0)
         val prospect = raw.copy(
             age = age,
             contractYears = 3,
             fitness = 100,
             outMatches = 0,
             potential = potential,
+            marketValueMillions = valueM,
             minutesPlayed = 0,
             trainingXp = 0,
+            attributes = WorldCatalog.generateAttributes(raw.posCode, raw.rating, "${raw.name}-${raw.id}"),
         )
         return YouthPlayer(
             player = prospect,
-            trainingProgress = random.nextInt(10, 45),
-            youthMatchesPlayed = 0,
+            trainingProgress = random.nextInt(12, 52),
+            youthMatchesPlayed = random.nextInt(0, 6),
             scoutGrade = scoutGradeFor(potential, prospect.rating),
             intakeSeason = season,
         )
@@ -1503,24 +1555,85 @@ object GameEngine {
         season: Int,
         academyLevel: Int,
         count: Int,
+        leagueSlug: String = "egy.1",
+        usedNames: MutableSet<String> = mutableSetOf(),
         random: Random = Random.Default,
     ): List<YouthPlayer> {
-        val groups = listOf("حارس", "دفاع", "دفاع", "وسط", "وسط", "هجوم", "هجوم", "وسط")
+        val slots = listOf(
+            "حارس" to "GK",
+            "دفاع" to "CB",
+            "دفاع" to "RB",
+            "دفاع" to "LB",
+            "وسط" to "DM",
+            "وسط" to "CM",
+            "وسط" to "AM",
+            "هجوم" to "RW",
+            "هجوم" to "LW",
+            "هجوم" to "ST",
+            "حارس" to "GK",
+            "دفاع" to "CB",
+        )
         return (0 until count).map { idx ->
-            val group = if (idx < groups.size) groups[idx] else groups.random(random)
-            generateYouthProspect(group, season, academyLevel, random)
+            val (group, posCode) = if (idx < slots.size) slots[idx] else slots.random(random)
+            generateYouthProspect(group, posCode, season, academyLevel, leagueSlug, usedNames, random)
         }.sortedByDescending { it.player.potential }
     }
 
     fun ensureInitialAcademy(state: GameState, random: Random = Random.Default): GameState {
         if (state.youthSquad.isNotEmpty() || state.loanedOut.isNotEmpty() || state.lastYouthIntakeSeason > 0) {
-            return state
+            return repairAcademyIfNeeded(state, random)
         }
-        val initialBatch = generateYouthIntakeBatch(state.season, state.academyLevel, count = 8, random = random)
+        val used = state.myTeam.players.map { it.name }.toMutableSet()
+        val initialBatch = generateYouthIntakeBatch(
+            season = state.season,
+            academyLevel = state.academyLevel,
+            count = 12,
+            leagueSlug = state.leagueSlug,
+            usedNames = used,
+            random = random,
+        )
         return state.copy(
             youthSquad = initialBatch,
             lastYouthIntakeSeason = state.season,
         )
+    }
+
+    /** Repairs legacy youth players that had duplicate names, wrong region, or missing attributes/values. */
+    private fun repairAcademyIfNeeded(state: GameState, random: Random = Random.Default): GameState {
+        val seen = state.myTeam.players.map { it.name }.toMutableSet()
+        var changed = false
+        val expectedRegion = RealisticNames.regionForLeague(state.leagueSlug)
+        val repaired = state.youthSquad.map { yp ->
+            val p = yp.player
+            val isDuplicate = p.name in seen
+            val needsRegionFix = expectedRegion != RealisticNames.Region.ARAB && p.nationality == "مصر"
+            val needsAttrs = p.attributes.isEmpty() || p.marketValueMillions <= 0.0
+            if (!isDuplicate && !needsRegionFix && !needsAttrs) {
+                seen.add(p.name)
+                return@map yp
+            }
+            changed = true
+            val (newName, newNation) = if (isDuplicate || needsRegionFix) {
+                RealisticNames.generateNameAndNation(state.leagueSlug, seen, random)
+            } else {
+                p.name to p.nationality
+            }
+            seen.add(newName)
+            val newVal = if (p.marketValueMillions > 0.0) p.marketValueMillions else {
+                (((p.rating - 40).coerceAtLeast(1).toDouble().pow(1.6) / 14.0))
+                    .let { (it * 10.0).roundToInt() / 10.0 }
+                    .coerceIn(0.3, 15.0)
+            }
+            yp.copy(
+                player = p.copy(
+                    name = newName,
+                    nationality = newNation,
+                    marketValueMillions = newVal,
+                    attributes = p.attributes.ifEmpty { WorldCatalog.generateAttributes(p.posCode, p.rating, "$newName-${p.id}") },
+                )
+            )
+        }
+        return if (changed) state.copy(youthSquad = repaired) else state
     }
 
     fun upgradeAcademy(state: GameState): Pair<GameState, String> {
@@ -1551,7 +1664,7 @@ object GameEngine {
 
     fun promoteYouthPlayer(state: GameState, youthPlayerId: String): Pair<GameState, String> {
         val yp = state.youthSquad.firstOrNull { it.player.id == youthPlayerId } ?: return state to "اللاعب غير موجود"
-        if (state.myTeam.players.size >= 30) return state to "قايمة الفريق الأول ممتلئة (30 لاعب)"
+        if (state.myTeam.players.size >= 40) return state to "قايمة الفريق الأول ممتلئة (40 لاعب)"
         val shirt = nextFreeShirtNumber(state.myTeam.players)
         val promoted = yp.player.copy(
             shirtNumber = shirt,

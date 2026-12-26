@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.engine.ClubManagementEngine
+import com.example.data.engine.GameEngine
 import com.example.data.model.BoardObjective
 import com.example.data.model.ClubManagementState
 import com.example.data.model.GameState
@@ -231,6 +232,8 @@ private fun FinancesAndFacilitiesPane(
                 }
             }
 
+            SquadAnalyticsCard(game = game)
+
             TacticalCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("تسعيرة التذاكر", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
@@ -336,6 +339,80 @@ private fun StatBox(label: String, value: String, color: Color, modifier: Modifi
     ) {
         Text(label, fontSize = 11.sp, color = TextSecondary)
         Text(value, fontFamily = ReadexProFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = color)
+    }
+}
+
+@Composable
+private fun SquadAnalyticsCard(game: GameState) {
+    val players = game.myTeam.players
+    val avgAge = remember(players) {
+        if (players.isEmpty()) 0.0 else players.map { it.age }.average()
+    }
+    val totalVal = remember(game.myTeam) { GameEngine.squadValue(game.myTeam) }
+    val expiringCount = remember(players) { players.count { it.contractYears <= 1 } }
+    val lineAverages = remember(players) {
+        listOf(
+            "الحراسة" to (players.filter { it.group == "حارس" }.map { it.rating }.takeIf { it.isNotEmpty() }?.average()?.toInt() ?: 0),
+            "الدفاع" to (players.filter { it.group == "دفاع" }.map { it.rating }.takeIf { it.isNotEmpty() }?.average()?.toInt() ?: 0),
+            "الوسط" to (players.filter { it.group == "وسط" }.map { it.rating }.takeIf { it.isNotEmpty() }?.average()?.toInt() ?: 0),
+            "الهجوم" to (players.filter { it.group == "هجوم" }.map { it.rating }.takeIf { it.isNotEmpty() }?.average()?.toInt() ?: 0),
+        )
+    }
+
+    TacticalCard(modifier = Modifier.fillMaxWidth().testTag("squad_analytics_card")) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("تحليل خطوط الفريق", style = MaterialTheme.typography.titleMedium, color = BroadcastCyan)
+                StatPill("${players.size} لاعب", accentColor = PitchEmerald)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                StatBox("متوسط العمر", String.format("%.1f سنة", avgAge), BroadcastCyan, Modifier.weight(1f))
+                StatBox("قيمة الفريق", "${totalVal} م", ChampionGold, Modifier.weight(1f))
+                StatBox("عقود بتنتهي", "$expiringCount لاعب", if (expiringCount > 0) WarnAmber else PitchEmerald, Modifier.weight(1f))
+            }
+            lineAverages.forEach { (lineName, avg) ->
+                val col = when {
+                    avg >= 78 -> ChampionGold
+                    avg >= 70 -> PitchEmerald
+                    avg >= 62 -> BroadcastCyan
+                    else -> WarnAmber
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(lineName, fontSize = 11.sp, color = TextSecondary, modifier = Modifier.width(54.dp))
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(VoidNavy)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth((avg.coerceIn(0, 99) / 99f))
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(col)
+                        )
+                    }
+                    Text(
+                        text = "$avg",
+                        fontFamily = ReadexProFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = col,
+                        modifier = Modifier.width(26.dp),
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -675,22 +675,30 @@ private fun LiveMatchFeedView(
                     }
                 }
 
-                // Live Mentality Switcher
+                // FM+ Quick Live Tactics Presets (all 5 mentality tiers)
                 TacticalCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        Text("عقلية اللعب المباشرة", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                        val quickModes = listOf(1 to "دفاعي", 2 to "متوازن", 3 to "هجومي", 4 to "كل الهجوم")
-                        quickModes.chunked(2).forEach { pair ->
+                        Text("تكتيك مباشر سريع", style = MaterialTheme.typography.labelSmall, color = ChampionGold, fontWeight = FontWeight.Bold)
+                        val quickRows = listOf(
+                            listOf(0 to "تقفيل دفاعي", 1 to "مرتدات سريعة"),
+                            listOf(3 to "ضغط عالي", 4 to "كل الهجوم"),
+                        )
+                        quickRows.forEach { pair ->
                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
                                 pair.forEach { (mIdx, label) ->
                                     val active = session.liveMentalityIndex == mIdx
+                                    val accent = when (mIdx) {
+                                        0, 1 -> BroadcastCyan
+                                        3 -> WarnAmber
+                                        else -> AlertCrimson
+                                    }
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = if (active) PitchEmerald.copy(alpha = 0.22f) else VoidNavy.copy(alpha = 0.7f),
-                                        border = BorderStroke(1.dp, if (active) PitchEmerald else CardStroke),
+                                        color = if (active) accent.copy(alpha = 0.24f) else VoidNavy.copy(alpha = 0.7f),
+                                        border = BorderStroke(1.dp, if (active) accent else CardStroke),
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(48.dp)
@@ -698,17 +706,40 @@ private fun LiveMatchFeedView(
                                             .clickable { onChangeLiveMentality(mIdx) }
                                             .testTag("live_mentality_$mIdx"),
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
+                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
                                             Text(
                                                 text = label,
-                                                fontSize = 11.sp,
+                                                fontSize = 10.sp,
                                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                                color = if (active) PitchEmerald else TextSecondary,
+                                                color = if (active) accent else TextSecondary,
                                                 maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                         }
                                     }
                                 }
+                            }
+                        }
+                        val balActive = session.liveMentalityIndex == 2
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (balActive) PitchEmerald.copy(alpha = 0.24f) else VoidNavy.copy(alpha = 0.7f),
+                            border = BorderStroke(1.dp, if (balActive) PitchEmerald else CardStroke),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onChangeLiveMentality(2) }
+                                .testTag("live_mentality_2"),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "توازن وتحكم بالكرة",
+                                    fontSize = 11.sp,
+                                    fontWeight = if (balActive) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (balActive) PitchEmerald else TextSecondary,
+                                    maxLines = 1,
+                                )
                             }
                         }
                     }

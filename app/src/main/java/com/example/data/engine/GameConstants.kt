@@ -62,12 +62,18 @@ object GameConstants {
         "منصور", "رضوان", "الجندي", "عزت", "فهمي", "سالم", "الديب", "نصار", "حجازي", "الباز"
     )
 
+    // Realistic 28-player squad template (3 GK, 8 DEF, 9 MID, 8 ATT)
     val DEFAULT_POSITIONS = listOf(
+        // Starting XI
         "حارس",
         "دفاع", "دفاع", "دفاع", "دفاع",
         "وسط", "وسط", "وسط",
         "هجوم", "هجوم", "هجوم",
-        "حارس", "دفاع", "وسط", "وسط", "هجوم"
+        // Bench & Squad Depth (17 backups for realistic rotation & injuries)
+        "حارس", "حارس",
+        "دفاع", "دفاع", "دفاع", "دفاع",
+        "وسط", "وسط", "وسط", "وسط", "وسط", "وسط",
+        "هجوم", "هجوم", "هجوم", "هجوم", "هجوم",
     )
 
     val GROUP_POS = mapOf(

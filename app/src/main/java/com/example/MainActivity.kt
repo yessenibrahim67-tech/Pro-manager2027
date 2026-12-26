@@ -452,9 +452,9 @@ private fun ManagerNavRail(
 ) {
     Column(
         modifier = Modifier
-            .width(126.dp)
+            .width(148.dp)
             .fillMaxHeight()
-            .background(MidnightPitch.copy(alpha = 0.96f))
+            .background(MidnightPitch.copy(alpha = 0.97f))
             .border(width = 1.dp, color = CardStroke.copy(alpha = 0.5f))
             .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.SpaceBetween,

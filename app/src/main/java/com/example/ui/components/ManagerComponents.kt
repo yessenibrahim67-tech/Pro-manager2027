@@ -173,6 +173,37 @@ fun ClubCrestBadge(
     }
 }
 
+private fun isValidRemoteImageUrl(url: String): Boolean {
+    val trimmed = url.trim()
+    if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) return false
+    val lower = trimmed.lowercase()
+    return !lower.contains("default.") &&
+        !lower.contains("keine") &&
+        !lower.contains("platzhalter") &&
+        !lower.contains("placeholder") &&
+        !lower.contains("silhouette") &&
+        !lower.endsWith(".svg")
+}
+
+private fun buildRemoteImageRequest(context: android.content.Context, url: String): ImageRequest {
+    val lower = url.lowercase()
+    val referer = when {
+        "transfermarkt" in lower || "tmssl.akamaized" in lower -> "https://www.transfermarkt.com/"
+        "espn" in lower -> "https://www.espn.com/"
+        else -> null
+    }
+    return ImageRequest.Builder(context)
+        .data(url.trim())
+        .addHeader(
+            "User-Agent",
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
+        )
+        .addHeader("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+        .apply { if (referer != null) addHeader("Referer", referer) }
+        .crossfade(160)
+        .build()
+}
+
 @Composable
 fun ClubCrestOrLogo(
     clubIndex: Int,
@@ -182,7 +213,7 @@ fun ClubCrestOrLogo(
     size: Dp = 56.dp,
     modifier: Modifier = Modifier,
 ) {
-    if (logoUrl.isBlank() || LocalInspectionMode.current) {
+    if (!isValidRemoteImageUrl(logoUrl) || LocalInspectionMode.current) {
         ClubCrestBadge(
             clubIndex = clubIndex,
             clubColorHex = clubColorHex,
@@ -193,10 +224,7 @@ fun ClubCrestOrLogo(
     } else {
         val context = LocalContext.current
         val request = androidx.compose.runtime.remember(logoUrl) {
-            ImageRequest.Builder(context)
-                .data(logoUrl)
-                .crossfade(false)
-                .build()
+            buildRemoteImageRequest(context, logoUrl)
         }
         val stateHolder = androidx.compose.runtime.remember(logoUrl) {
             androidx.compose.runtime.mutableStateOf(false)
@@ -256,7 +284,7 @@ fun PlayerAvatar(
             )
             .border(2.dp, accentColor.copy(alpha = 0.85f), CircleShape),
     ) {
-        if (photoUrl.isBlank() || failed.value || LocalInspectionMode.current) {
+        if (!isValidRemoteImageUrl(photoUrl) || failed.value || LocalInspectionMode.current) {
             Text(
                 text = initials,
                 color = Color.White,
@@ -268,10 +296,7 @@ fun PlayerAvatar(
         } else {
             val context = LocalContext.current
             val request = androidx.compose.runtime.remember(photoUrl) {
-                ImageRequest.Builder(context)
-                    .data(photoUrl)
-                    .crossfade(false)
-                    .build()
+                buildRemoteImageRequest(context, photoUrl)
             }
             AsyncImage(
                 model = request,
